@@ -1568,7 +1568,7 @@
       mapIcon: "\u2728",
       stampLabelHtml: `${r("\u6D88\u6BD2", "\u3057\u3087\u3046\u3069\u304F")}\u30B9\u30BF\u30F3\u30D7`,
       learnWordHtml: `${r("\u6D88\u6BD2\u8A2D\u5099", "\u3057\u3087\u3046\u3069\u304F\u305B\u3064\u3073")}\u30FB${r("\u5869\u7D20", "\u3048\u3093\u305D")}`,
-      learnSummaryHtml: `${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u3092\u3064\u304B\u3063\u3066${r("\u6D88\u6BD2", "\u3057\u3087\u3046\u3069\u304F")}\u3057\u3001${r("\u6C34", "\u307F\u305A")}\u306E${r("\u4E2D", "\u306A\u304B")}\u306B\u3044\u308B${r("\u76EE", "\u3081")}\u306B${r("\u898B", "\u307F")}\u3048\u306A\u3044${r("\u75C5\u539F\u83CC", "\u3073\u3087\u3046\u3052\u3093\u304D\u3093")}\u306A\u3069\u304C${r("\u75C5\u6C17", "\u3073\u3087\u3046\u304D")}\u3092${r("\u8D77", "\u304A")}\u3053\u3059${r("\u50CD", "\u306F\u305F\u3089")}\u304D\u3092\u304A\u3055\u3048\u3066\u3001${r("\u5B89\u5168", "\u3042\u3093\u305C\u3093")}\u306B\u306E\u3081\u308B${r("\u6C34", "\u307F\u305A")}\u306B\u3059\u308B\u3088\uFF01`,
+      learnSummaryHtml: `${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u3092\u3064\u304B\u3063\u3066${r("\u6D88\u6BD2", "\u3057\u3087\u3046\u3069\u304F")}\u3057\u3001${r("\u6C34", "\u307F\u305A")}\u306E${r("\u4E2D", "\u306A\u304B")}\u306B\u3044\u308B${r("\u76EE", "\u3081")}\u306B${r("\u898B", "\u307F")}\u3048\u306A\u3044${r("\u75C5\u539F\u83CC", "\u3073\u3087\u3046\u3052\u3093\u304D\u3093")}\u306A\u3069\u304C${r("\u75C5\u6C17", "\u3073\u3087\u3046\u304D")}\u3092${r("\u8D77", "\u304A")}\u3053\u3059${r("\u50CD", "\u306F\u305F\u3089")}\u304D\u3092\u304A\u3055\u3048\u3066\u3001${r("\u5B89\u5168", "\u3042\u3093\u305C\u3093")}\u306B\u306E\u3081\u308B${r("\u6C34", "\u307F\u305A")}\u306B\u3059\u308B\u3088\uFF01\u3059\u304C\u305F\u306F \u306E\u3053\u3063\u3066\u3044\u308B\u3051\u308C\u3069\u3001\u306F\u305F\u3089\u304D\u306F \u304A\u3084\u3059\u307F\u3057\u3066\u3044\u308B\u3088\uFF01`,
       shizukuClearLineHtml: `\u30D4\u30AB\u30D4\u30AB\u306E${r("\u5B89\u5168", "\u3042\u3093\u305C\u3093")}\u306A${r("\u6C34", "\u307F\u305A")}\u306B\u306A\u3063\u305F\u3088\uFF01 \u3055\u3044\u3054\u306F${r("\u6D44\u6C34\u6C60", "\u3058\u3087\u3046\u3059\u3044\u3061")}\u30FB${r("\u914D\u6C34\u6C60", "\u306F\u3044\u3059\u3044\u3061")}\u304B\u3089\u307F\u3093\u306A\u306B\u3068\u3069\u3051\u3088\u3046\uFF01`,
       evolveToLevel: 4,
       waterTint: "#03a9f4"
@@ -6053,6 +6053,7 @@
             <canvas class="stage-canvas"></canvas>
           </div>
           <div class="stage-controls-bar" data-controls></div>
+          <div class="stage-note">\u3053\u306E\u30B2\u30FC\u30E0\u3067\u306F\u3001${r("\u6D41", "\u306A\u304C")}\u3059${r("\u901F", "\u306F\u3084")}\u3055\u306B\u3088\u308B${r("\u9055", "\u3061\u304C")}\u3044\u3092${r("\u7C21\u5358", "\u304B\u3093\u305F\u3093")}\u306B${r("\u8868", "\u3042\u3089\u308F")}\u3057\u3066\u3044\u308B\u3088\u3002${r("\u5B9F\u969B", "\u3058\u3063\u3055\u3044")}\u306E${r("\u6D44\u6C34\u5834", "\u3058\u3087\u3046\u3059\u3044\u3058\u3087\u3046")}\u3067\u306F\u3001\u3061\u3087\u3046\u3069\u3088\u3044${r("\u901F", "\u306F\u3084")}\u3055\u304C${r("\u6C7A", "\u304D")}\u3081\u3089\u308C\u3066\u3044\u308B\u3088\u3002</div>
         </div>
       `;
         instructionEl = container.querySelector("[data-inst]");
@@ -6228,8 +6229,8 @@
     let doneTimer = 0;
     const celebration = new StageCelebrationFx();
     let chlorineSpread = 0;
-    let chlorineLevel = 1;
-    let extraDosesLeft = 2;
+    const chlorineLevel = 1;
+    let spreadUsesLeft = 2;
     const germCount = germPattern.id === "pairs" ? 6 : 5 + Math.floor(Math.random() * 3);
     const germs = [];
     const orbitDir = Math.random() < 0.5 ? 1 : -1;
@@ -6245,8 +6246,7 @@
           y: Math.sin(orbitAngle) * orbitRadius,
           vx: 0,
           vy: 0,
-          alive: true,
-          popAnim: 0,
+          resting: false,
           size,
           phase: phaseVal,
           health: 1,
@@ -6267,8 +6267,7 @@
           y: Math.max(-0.62, Math.min(0.62, Math.sin(baseAngle) * baseR - offset * 0.5)),
           vx,
           vy,
-          alive: true,
-          popAnim: 0,
+          resting: false,
           size,
           phase: phaseVal,
           health: 1
@@ -6283,8 +6282,7 @@
           y: Math.sin(angle) * dist,
           vx: Math.cos(moveAng) * spd,
           vy: Math.sin(moveAng) * spd,
-          alive: true,
-          popAnim: 0,
+          resting: false,
           size,
           phase: phaseVal,
           health: 1
@@ -6302,8 +6300,8 @@
     const shizukuSafe = loadSprite("assets/sprites/shizuku_stage3.png");
     let resizeHandler = null;
     let pointerHandler = null;
-    function aliveCount() {
-      return germs.filter((g) => g.alive).length;
+    function restingCount() {
+      return germs.filter((g) => g.resting).length;
     }
     function contactPercent() {
       if (germs.length === 0) return 100;
@@ -6354,9 +6352,9 @@
         });
       } else if (phase === "contact") {
         controlsBar.innerHTML = `
-        <button class="btn btn-green" data-act="dose" ${extraDosesLeft <= 0 ? "disabled" : ""}>\u2461 ${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u3092\u3082\u3046\u3059\u3053\u3057${r("\u5165", "\u3044")}\u308C\u308B\uFF08\u3042\u3068${extraDosesLeft}${r("\u56DE", "\u304B\u3044")}\uFF09</button>
+        <button class="btn btn-green" data-act="spread" ${spreadUsesLeft <= 0 ? "disabled" : ""}>\u2461 ${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u3092 \u307E\u3093\u3079\u3093\u306A\u304F \u3044\u304D\u308F\u305F\u3089\u305B\u308B\uFF08\u3042\u3068${spreadUsesLeft}${r("\u56DE", "\u304B\u3044")}\uFF09</button>
       `;
-        controlsBar.querySelector('[data-act="dose"]')?.addEventListener("click", addChlorineDose);
+        controlsBar.querySelector('[data-act="spread"]')?.addEventListener("click", spreadChlorine);
       } else {
         controlsBar.innerHTML = "";
       }
@@ -6371,7 +6369,7 @@
         const spreadPct = Math.round(chlorineSpread * 100);
         instructionEl.innerHTML = `<span>${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u304C${r("\u6C34", "\u307F\u305A")}\u305C\u3093\u305F\u3044\u306B\u5E83\u304C\u3063\u3066\u3044\u308B\u3088\uFF01 \u3057\u3070\u3089\u304F\u5F85\u3064\u3068\u3001${r("\u75C5\u539F\u83CC", "\u3073\u3087\u3046\u3052\u3093\u304D\u3093")}\u306E${r("\u52D5", "\u3046\u3054")}\u304D\u304C\u3088\u308F\u304F\u306A\u3063\u3066\u3044\u304F\u3088\u3002</span><span>${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u306E\u5E83\u304C\u308A\uFF1A<strong>${spreadPct}%</strong> \u30FB \u306F\u305F\u3089\u304D\u3092\u304A\u3055\u3048\u305F\uFF1A<strong>${contactPercent()}%</strong></span>`;
       } else {
-        instructionEl.innerHTML = `<span>\u30D4\u30AB\u30D4\u30AB\u306E${r("\u5B89\u5168", "\u3042\u3093\u305C\u3093")}\u306A${r("\u6C34", "\u307F\u305A")}\u306B\u306A\u3063\u305F\u3088\uFF01</span><span>\u306F\u305F\u3089\u304D\u3092\u304A\u3055\u3048\u305F\uFF1A<strong>100%</strong></span>`;
+        instructionEl.innerHTML = `<span>\u30D4\u30AB\u30D4\u30AB\u306E${r("\u5B89\u5168", "\u3042\u3093\u305C\u3093")}\u306A${r("\u6C34", "\u307F\u305A")}\u306B\u306A\u3063\u305F\u3088\uFF01 ${r("\u75C5\u539F\u83CC", "\u3073\u3087\u3046\u3052\u3093\u304D\u3093")}\u306E\u3059\u304C\u305F\u306F \u306E\u3053\u3063\u3066\u3044\u308B\u3051\u308C\u3069\u3001\u306F\u305F\u3089\u304D\u306F \u304A\u3084\u3059\u307F\u3057\u3066\u3044\u308B\u3088\u3002</span><span>\u306F\u305F\u3089\u304D\u3092\u304A\u3055\u3048\u305F\uFF1A<strong>100%</strong></span>`;
       }
     }
     function openMicroscope() {
@@ -6386,33 +6384,32 @@
       if (phase !== "choose") return;
       phase = "contact";
       chlorineSpread = 0;
-      chlorineLevel = 1;
       sound.playChlorineFizz();
       sound.updateAmbienceParams(0.85, 3);
       callbacks.showToast(`\u305B\u3044\u304B\u3044\uFF01 ${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u304C${r("\u6C34", "\u307F\u305A")}\u305C\u3093\u305F\u3044\u306B\u5E83\u304C\u3063\u3066\u3001${r("\u75C5\u539F\u83CC", "\u3073\u3087\u3046\u3052\u3093\u304D\u3093")}\u306A\u3069\u304C${r("\u75C5\u6C17", "\u3073\u3087\u3046\u304D")}\u3092${r("\u8D77", "\u304A")}\u3053\u3059${r("\u50CD", "\u306F\u305F\u3089")}\u304D\u3092\u304A\u3055\u3048\u308B\u3088\u3002\u3057\u3070\u3089\u304F\u5F85\u3063\u3066\u307F\u3088\u3046\uFF01`, true);
       renderControls();
       updateInstruction();
     }
-    function addChlorineDose() {
-      if (phase !== "contact" || extraDosesLeft <= 0) return;
-      extraDosesLeft--;
-      chlorineLevel += 0.6;
+    function spreadChlorine() {
+      if (phase !== "contact" || spreadUsesLeft <= 0) return;
+      spreadUsesLeft--;
+      chlorineSpread = Math.min(1, chlorineSpread + 0.4);
       sound.playChlorineFizz();
       sound.playSparkle();
-      callbacks.showToast(`${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u3092\u8FFD\u52A0\u3057\u305F\u3088\uFF01 ${r("\u75C5\u539F\u83CC", "\u3073\u3087\u3046\u3052\u3093\u304D\u3093")}\u306E${r("\u50CD", "\u306F\u305F\u3089")}\u304D\u304C \u3088\u308A\u306F\u3084\u304F\u304A\u3055\u3048\u3089\u308C\u308B\u3088\uFF01`, true);
+      callbacks.showToast(`${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u3092 \u307E\u3093\u3079\u3093\u306A\u304F \u3044\u304D\u308F\u305F\u3089\u305B\u305F\u3088\uFF01 ${r("\u91CF", "\u308A\u3087\u3046")}\u306F ${r("\u6D44\u6C34\u5834", "\u3058\u3087\u3046\u3059\u3044\u3058\u3087\u3046")}\u306E \u304D\u307E\u308A\u3067 ${r("\u6C7A", "\u304D")}\u307E\u3063\u3066\u3044\u308B\u3088\u3002`, true);
       renderControls();
       updateInstruction();
     }
     function weakenGerm(g) {
-      if (!g.alive) return;
-      g.alive = false;
-      g.popAnim = 1;
+      if (g.resting) return;
+      g.resting = true;
+      g.health = 0;
       const lens = getLensCircle();
       spawnSparkles(lens.cx + g.x * lens.r * 0.78, lens.cy + g.y * lens.r * 0.78);
       sound.playBubble(1.32, 0.13);
       sound.playSparkle();
       updateInstruction();
-      if (aliveCount() === 0) {
+      if (restingCount() === germs.length) {
         phase = "done";
         celebrating = true;
         doneTimer = 0;
@@ -6502,12 +6499,11 @@
           c.fill();
         }
         for (const g of germs) {
-          if (!g.alive) continue;
           const gx = lens.cx + g.x * lens.r * 0.78;
           const gy = lens.cy + g.y * lens.r * 0.78;
-          const size = g.size * (0.72 + 0.28 * g.health);
-          const alpha = 0.3 + 0.7 * g.health;
-          if (phase === "contact") {
+          const size = g.size * (0.85 + 0.15 * g.health);
+          const alpha = 0.45 + 0.55 * g.health;
+          if (phase === "contact" && !g.resting) {
             const pulse = 0.5 + 0.5 * Math.sin(time * 6 + g.phase);
             c.beginPath();
             c.arc(gx, gy, size * 0.56, 0, Math.PI * 2);
@@ -6519,13 +6515,30 @@
           c.globalAlpha = alpha;
           drawSpriteFitted(c, germImg, gx, gy, size, size);
           c.restore();
+          if (g.resting) {
+            c.fillStyle = "#78909c";
+            c.font = "bold 13px sans-serif";
+            c.textAlign = "center";
+            c.textBaseline = "middle";
+            c.fillText("Z Z", gx, gy - size * 0.62);
+          }
         }
         if (phase === "done") {
+          const pillW = 150;
+          const pillH = 26;
+          const pillX = lens.cx - pillW / 2;
+          const pillY = lens.cy + lens.r * 0.72 - pillH / 2;
+          drawRoundedRect(c, pillX, pillY, pillW, pillH, 13);
+          c.fillStyle = "rgba(232, 245, 233, 0.95)";
+          c.fill();
+          c.strokeStyle = "#43a047";
+          c.lineWidth = 2;
+          c.stroke();
           c.fillStyle = "#2e7d32";
-          c.font = "bold 20px sans-serif";
+          c.font = "bold 13px sans-serif";
           c.textAlign = "center";
           c.textBaseline = "middle";
-          c.fillText("\u3042\u3093\u305C\u3093\u306A \u6C34\u306B \u306A\u3063\u305F\u3088\uFF01", lens.cx, lens.cy);
+          c.fillText("\u306F\u305F\u3089\u304D \u304A\u3084\u3059\u307F\u4E2D", lens.cx, pillY + pillH / 2);
         }
       }
       c.restore();
@@ -6596,6 +6609,7 @@
             <canvas class="stage-canvas"></canvas>
           </div>
           <div class="stage-controls-bar" data-controls></div>
+          <div class="stage-note">${r("\u5869\u7D20", "\u3048\u3093\u305D")}\u306E${r("\u91CF", "\u308A\u3087\u3046")}\u306F ${r("\u6D44\u6C34\u5834", "\u3058\u3087\u3046\u3059\u3044\u3058\u3087\u3046")}\u306E \u304D\u307E\u308A\u3067 ${r("\u6C7A", "\u304D")}\u307E\u3063\u3066\u3044\u308B\u3088\u3002${r("\u591A", "\u304A\u304A")}\u304F${r("\u5165", "\u3044")}\u308C\u308C\u3070\u3044\u3044\u308F\u3051\u3058\u3083\u306A\u3044\u3088\u3002</div>
         </div>
       `;
         instructionEl = container.querySelector("[data-inst]");
@@ -6633,8 +6647,7 @@
       update(dt) {
         time += dt;
         for (const g of germs) {
-          if (!g.alive) continue;
-          const slowFactor = phase === "contact" || phase === "done" ? 0.25 + 0.75 * g.health : 1;
+          const slowFactor = g.health <= 0 ? 0 : phase === "contact" || phase === "done" ? 0.25 + 0.75 * g.health : 1;
           if (germPattern.id === "orbit" && g.orbitAngle !== void 0 && g.orbitRadius && g.orbitSpeed) {
             g.orbitAngle += g.orbitSpeed * slowFactor * dt;
             const wobble = Math.sin(time * 2.5 + g.phase) * 0.06;
@@ -6660,7 +6673,7 @@
           const weakenRate = (0.1 + 0.22 * chlorineLevel) * chlorineSpread;
           let weakenedNow = 0;
           for (const g of germs) {
-            if (!g.alive) continue;
+            if (g.resting) continue;
             g.health -= weakenRate * dt;
             if (g.health <= 0) {
               g.health = 0;

@@ -556,6 +556,7 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
             <canvas class="stage-canvas"></canvas>
           </div>
           <div class="stage-controls-bar" data-controls></div>
+          <div class="stage-note">このゲームでは、${r('流', 'なが')}す${r('速', 'はや')}さによる${r('違', 'ちが')}いを${r('簡単', 'かんたん')}に${r('表', 'あらわ')}しているよ。${r('実際', 'じっさい')}の${r('浄水場', 'じょうすいじょう')}では、ちょうどよい${r('速', 'はや')}さが${r('決', 'き')}められているよ。</div>
         </div>
       `;
 

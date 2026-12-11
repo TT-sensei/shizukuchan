@@ -11,8 +11,11 @@ import {
 } from './canvasUtils';
 
 // Disinfection is chlorine + contact time — never tap-to-kill.
-// Chlorine is added, spreads through the whole tank, and over time the
-// germs slow down, fade and lose their power to cause illness.
+// Chlorine is added once, spreads through the whole tank, and over time
+// the germs slow down, fade and stop working — but they stay visible:
+// their shape remains while their power to cause illness is held back.
+// The extra button only spreads the chlorine evenly (never adds more):
+// the amount is fixed by the plant's rules.
 // The wording follows the same idea: chlorine "holds back" germs,
 // it does not "remove" or "erase" them one by one.
 
@@ -21,8 +24,9 @@ interface Germ {
   y: number;
   vx: number;
   vy: number;
-  alive: boolean;
-  popAnim: number;
+  // resting = chlorine has held this germ's power back. It stays visible
+  // (pale and still) — it never disappears from the water.
+  resting: boolean;
   size: number;
   phase: number;
   // 1 = full power, 0 = power held back by chlorine
@@ -79,9 +83,10 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
   const celebration = new StageCelebrationFx();
 
   // Chlorine contact state: spread 0..1 across the tank, then germs weaken.
+  // The amount of chlorine never grows: chlorineLevel stays 1.
   let chlorineSpread = 0;
-  let chlorineLevel = 1;
-  let extraDosesLeft = 2;
+  const chlorineLevel = 1;
+  let spreadUsesLeft = 2;
 
   // Build varied germs (5 to 7) with pattern-specific motion
   const germCount = germPattern.id === 'pairs' ? 6 : 5 + Math.floor(Math.random() * 3);
@@ -100,8 +105,7 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
         y: Math.sin(orbitAngle) * orbitRadius,
         vx: 0,
         vy: 0,
-        alive: true,
-        popAnim: 0,
+        resting: false,
         size,
         phase: phaseVal,
         health: 1,
@@ -122,8 +126,7 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
         y: Math.max(-0.62, Math.min(0.62, Math.sin(baseAngle) * baseR - offset * 0.5)),
         vx,
         vy,
-        alive: true,
-        popAnim: 0,
+        resting: false,
         size,
         phase: phaseVal,
         health: 1,
@@ -138,8 +141,7 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
         y: Math.sin(angle) * dist,
         vx: Math.cos(moveAng) * spd,
         vy: Math.sin(moveAng) * spd,
-        alive: true,
-        popAnim: 0,
+        resting: false,
         size,
         phase: phaseVal,
         health: 1,
@@ -163,8 +165,8 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
   let resizeHandler: (() => void) | null = null;
   let pointerHandler: ((e: PointerEvent) => void) | null = null;
 
-  function aliveCount(): number {
-    return germs.filter((g) => g.alive).length;
+  function restingCount(): number {
+    return germs.filter((g) => g.resting).length;
   }
 
   function contactPercent(): number {
@@ -219,9 +221,9 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
       });
     } else if (phase === 'contact') {
       controlsBar.innerHTML = `
-        <button class="btn btn-green" data-act="dose" ${extraDosesLeft <= 0 ? 'disabled' : ''}>② ${r('塩素', 'えんそ')}をもうすこし${r('入', 'い')}れる（あと${extraDosesLeft}${r('回', 'かい')}）</button>
+        <button class="btn btn-green" data-act="spread" ${spreadUsesLeft <= 0 ? 'disabled' : ''}>② ${r('塩素', 'えんそ')}を まんべんなく いきわたらせる（あと${spreadUsesLeft}${r('回', 'かい')}）</button>
       `;
-      controlsBar.querySelector('[data-act="dose"]')?.addEventListener('click', addChlorineDose);
+      controlsBar.querySelector('[data-act="spread"]')?.addEventListener('click', spreadChlorine);
     } else {
       controlsBar.innerHTML = '';
     }
@@ -237,7 +239,7 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
       const spreadPct = Math.round(chlorineSpread * 100);
       instructionEl.innerHTML = `<span>${r('塩素', 'えんそ')}が${r('水', 'みず')}ぜんたいに広がっているよ！ しばらく待つと、${r('病原菌', 'びょうげんきん')}の${r('動', 'うご')}きがよわくなっていくよ。</span><span>${r('塩素', 'えんそ')}の広がり：<strong>${spreadPct}%</strong> ・ はたらきをおさえた：<strong>${contactPercent()}%</strong></span>`;
     } else {
-      instructionEl.innerHTML = `<span>ピカピカの${r('安全', 'あんぜん')}な${r('水', 'みず')}になったよ！</span><span>はたらきをおさえた：<strong>100%</strong></span>`;
+      instructionEl.innerHTML = `<span>ピカピカの${r('安全', 'あんぜん')}な${r('水', 'みず')}になったよ！ ${r('病原菌', 'びょうげんきん')}のすがたは のこっているけれど、はたらきは おやすみしているよ。</span><span>はたらきをおさえた：<strong>100%</strong></span>`;
     }
   }
 
@@ -254,7 +256,6 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
     if (phase !== 'choose') return;
     phase = 'contact';
     chlorineSpread = 0;
-    chlorineLevel = 1;
     sound.playChlorineFizz();
     sound.updateAmbienceParams(0.85, 3.0);
     callbacks.showToast(`せいかい！ ${r('塩素', 'えんそ')}が${r('水', 'みず')}ぜんたいに広がって、${r('病原菌', 'びょうげんきん')}などが${r('病気', 'びょうき')}を${r('起', 'お')}こす${r('働', 'はたら')}きをおさえるよ。しばらく待ってみよう！`, true);
@@ -262,27 +263,31 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
     updateInstruction();
   }
 
-  function addChlorineDose(): void {
-    if (phase !== 'contact' || extraDosesLeft <= 0) return;
-    extraDosesLeft--;
-    chlorineLevel += 0.6;
+  // Spread the chlorine evenly — the amount never grows. It only helps
+  // the chlorine reach the whole tank sooner.
+  function spreadChlorine(): void {
+    if (phase !== 'contact' || spreadUsesLeft <= 0) return;
+    spreadUsesLeft--;
+    chlorineSpread = Math.min(1, chlorineSpread + 0.4);
     sound.playChlorineFizz();
     sound.playSparkle();
-    callbacks.showToast(`${r('塩素', 'えんそ')}を追加したよ！ ${r('病原菌', 'びょうげんきん')}の${r('働', 'はたら')}きが よりはやくおさえられるよ！`, true);
+    callbacks.showToast(`${r('塩素', 'えんそ')}を まんべんなく いきわたらせたよ！ ${r('量', 'りょう')}は ${r('浄水場', 'じょうすいじょう')}の きまりで ${r('決', 'き')}まっているよ。`, true);
     renderControls();
     updateInstruction();
   }
 
+  // A germ whose power is held back stays in the water, pale and still.
+  // It never pops or disappears.
   function weakenGerm(g: Germ): void {
-    if (!g.alive) return;
-    g.alive = false;
-    g.popAnim = 1;
+    if (g.resting) return;
+    g.resting = true;
+    g.health = 0;
     const lens = getLensCircle();
     spawnSparkles(lens.cx + g.x * lens.r * 0.78, lens.cy + g.y * lens.r * 0.78);
     sound.playBubble(1.32, 0.13);
     sound.playSparkle();
     updateInstruction();
-    if (aliveCount() === 0) {
+    if (restingCount() === germs.length) {
       phase = 'done';
       celebrating = true;
       doneTimer = 0;
@@ -391,14 +396,15 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
         c.fill();
       }
 
-      // Draw swimming germs — they slow down and fade as chlorine works
+      // Draw swimming germs — they slow down and fade as chlorine works.
+      // A resting germ stays visible: pale (alpha never below 0.45),
+      // a little smaller, still, with "Z Z" above it.
       for (const g of germs) {
-        if (!g.alive) continue;
         const gx = lens.cx + g.x * lens.r * 0.78;
         const gy = lens.cy + g.y * lens.r * 0.78;
-        const size = g.size * (0.72 + 0.28 * g.health);
-        const alpha = 0.3 + 0.7 * g.health;
-        if (phase === 'contact') {
+        const size = g.size * (0.85 + 0.15 * g.health);
+        const alpha = 0.45 + 0.55 * g.health;
+        if (phase === 'contact' && !g.resting) {
           const pulse = 0.5 + 0.5 * Math.sin(time * 6 + g.phase);
           c.beginPath();
           c.arc(gx, gy, size * 0.56, 0, Math.PI * 2);
@@ -410,14 +416,33 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
         c.globalAlpha = alpha;
         drawSpriteFitted(c, germImg, gx, gy, size, size);
         c.restore();
+        if (g.resting) {
+          c.fillStyle = '#78909c';
+          c.font = 'bold 13px sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('Z Z', gx, gy - size * 0.62);
+        }
       }
 
       if (phase === 'done') {
+        // Label the resting germs without covering them: a small pill
+        // at the bottom of the lens.
+        const pillW = 150;
+        const pillH = 26;
+        const pillX = lens.cx - pillW / 2;
+        const pillY = lens.cy + lens.r * 0.72 - pillH / 2;
+        drawRoundedRect(c, pillX, pillY, pillW, pillH, 13);
+        c.fillStyle = 'rgba(232, 245, 233, 0.95)';
+        c.fill();
+        c.strokeStyle = '#43a047';
+        c.lineWidth = 2;
+        c.stroke();
         c.fillStyle = '#2e7d32';
-        c.font = 'bold 20px sans-serif';
+        c.font = 'bold 13px sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.fillText('あんぜんな 水に なったよ！', lens.cx, lens.cy);
+        c.fillText('はたらき おやすみ中', lens.cx, pillY + pillH / 2);
       }
     }
     c.restore();
@@ -499,6 +524,7 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
             <canvas class="stage-canvas"></canvas>
           </div>
           <div class="stage-controls-bar" data-controls></div>
+          <div class="stage-note">${r('塩素', 'えんそ')}の${r('量', 'りょう')}は ${r('浄水場', 'じょうすいじょう')}の きまりで ${r('決', 'き')}まっているよ。${r('多', 'おお')}く${r('入', 'い')}れればいいわけじゃないよ。</div>
         </div>
       `;
 
@@ -541,9 +567,9 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
     update(dt: number) {
       time += dt;
       for (const g of germs) {
-        if (!g.alive) continue;
-        // Chlorine slows germs down as it weakens them
-        const slowFactor = phase === 'contact' || phase === 'done' ? 0.25 + 0.75 * g.health : 1;
+        // Chlorine slows germs down as it weakens them; a resting germ
+        // stops moving entirely but stays visible in the water.
+        const slowFactor = g.health <= 0 ? 0 : phase === 'contact' || phase === 'done' ? 0.25 + 0.75 * g.health : 1;
         if (germPattern.id === 'orbit' && g.orbitAngle !== undefined && g.orbitRadius && g.orbitSpeed) {
           g.orbitAngle += g.orbitSpeed * slowFactor * dt;
           const wobble = Math.sin(time * 2.5 + g.phase) * 0.06;
@@ -571,7 +597,7 @@ export function createStage8Disinfection(callbacks: StageCallbacks): StageContro
         const weakenRate = (0.1 + 0.22 * chlorineLevel) * chlorineSpread;
         let weakenedNow = 0;
         for (const g of germs) {
-          if (!g.alive) continue;
+          if (g.resting) continue;
           g.health -= weakenRate * dt;
           if (g.health <= 0) {
             g.health = 0;
