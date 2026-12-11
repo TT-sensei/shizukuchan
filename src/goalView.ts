@@ -31,9 +31,14 @@ export class GoalView {
       return `<span class="stamp-slot earned goal-stamp-chip"><span class="stamp-dot">★</span><span>${m.shortLabelHtml}</span></span>`;
     }).join('');
 
+    const recapRowsHtml = STAGE_ORDER.map((id) => {
+      const m = STAGES[id];
+      return `<div class="recap-row"><span class="recap-num">${m.circleNum}</span><span class="recap-name">${m.nameHtml}</span><span class="recap-role">${m.mapSubtitleHtml}</span></div>`;
+    }).join('');
+
     parent.innerHTML = `
       <div class="goal-screen" data-goal-wrap>
-        <img class="goal-bg" src="assets/backgrounds/goal_town.png" alt="きれいな水が届いた町">
+        <img class="goal-bg" src="assets/backgrounds/goal_town.webp" alt="きれいな水が届いた町">
         <canvas class="goal-fx-canvas"></canvas>
 
         <div class="goal-banner">
@@ -42,9 +47,22 @@ export class GoalView {
           <div class="goal-stamps-row">${stampsHtml}</div>
         </div>
 
+        <div class="goal-group-row">
+          <img class="goal-group" src="assets/navi/group-celebration.webp" alt="6人のナビたちのお祝い集合絵">
+        </div>
+
         <div class="goal-celebration-stage">
           <img class="goal-shizuku" src="${getShizukuSprite(4)}" alt="大喜びのしずくちゃん">
           <img class="goal-townspeople" src="assets/sprites/townspeople.png" alt="喜ぶ町のみんな">
+        </div>
+
+        <div class="goal-recap">
+          <button class="btn btn-soft goal-recap-toggle" data-recap-toggle>📖 9つの${r('流', 'なが')}れをふりかえる</button>
+          <div class="goal-recap-card" data-recap-card hidden>
+            <div class="recap-water-bar"><span>にごった${r('水', 'みず')}</span><span>きれいな${r('水', 'みず')}（${r('水道水', 'すいどうすい')}）</span></div>
+            <div class="recap-flow">${recapRowsHtml}</div>
+            <div class="recap-note">※この9つの${r('工程', 'こうてい')}は、${r('浄水場', 'じょうすいじょう')}のしくみの一例です。${r('浄水場', 'じょうすいじょう')}によって${r('設備', 'せつび')}や${r('順番', 'じゅんばん')}がちがうことがあります。</div>
+          </div>
         </div>
 
         <div class="goal-footer">
@@ -96,6 +114,20 @@ export class GoalView {
     parent.querySelector('[data-quiz-btn]')?.addEventListener('click', () => {
       sound.playPlop();
       callbacks.onOpenQuiz();
+    });
+
+    parent.querySelector('[data-recap-toggle]')?.addEventListener('click', () => {
+      sound.playPlop();
+      const card = parent.querySelector<HTMLElement>('[data-recap-card]');
+      const wrap = parent.querySelector<HTMLElement>('[data-goal-wrap]');
+      const toggle = parent.querySelector<HTMLButtonElement>('[data-recap-toggle]');
+      if (!card || !wrap || !toggle) return;
+      const opening = card.hidden;
+      card.hidden = !opening;
+      wrap.classList.toggle('recap-open', opening);
+      toggle.innerHTML = opening
+        ? `📖 9つの${r('流', 'なが')}れをとじる`
+        : `📖 9つの${r('流', 'なが')}れをふりかえる`;
     });
 
     parent.querySelector('[data-replay-btn]')?.addEventListener('click', () => {

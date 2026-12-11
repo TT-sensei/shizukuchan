@@ -1,6 +1,6 @@
 import { sound } from './audio';
 import { StageCelebrationFx } from './celebrationFx';
-import { getShizukuSprite, r, STAGE_ORDER } from './ruby';
+import { getNaviForStage, getShizukuSprite, r, STAGE_ORDER } from './ruby';
 import { drawSpriteFitted, loadSprite, resizeCanvasToContainer } from './stages/canvasUtils';
 import type { GameProgress, StageId } from './types';
 
@@ -51,6 +51,34 @@ const QUESTION_POOL: QuizQuestion[] = [
     hintHtml: `「${r('水', 'みず')}を<strong>${r('取', 'と')}る</strong>${r('口', 'くち')}」と${r('書', 'か')}くよ！`,
     explainHtml: `そのとおり！ 「<strong>${r('取水口', 'しゅすいこう')}</strong>」から${r('原水', 'げんすい')}をとりいれるんだね！`,
   },
+  {
+    id: 'q1c',
+    stageId: 1,
+    stageTagHtml: `① ${r('取水口', 'しゅすいこう')}`,
+    questionHtml: `${r('取水口', 'しゅすいこう')}のつぎの${r('工程', 'こうてい')}は どこかな？`,
+    choicesHtml: [
+      `${r('沈砂池', 'ちんさち')}`,
+      `${r('配水池', 'はいすいち')}`,
+      `${r('ろ過池', 'ろかち')}`,
+    ],
+    correctIndex: 0,
+    hintHtml: `とりいれた${r('原水', 'げんすい')}は、まず${r('大', 'おお')}きな${r('砂', 'すな')}をしずめる${r('池', 'いけ')}へすすむよ！`,
+    explainHtml: `せいかい！ ${r('取水口', 'しゅすいこう')}のつぎは「<strong>${r('沈砂池', 'ちんさち')}</strong>」だよ！`,
+  },
+  {
+    id: 'q1d',
+    stageId: 1,
+    stageTagHtml: `① ${r('取水口', 'しゅすいこう')}`,
+    questionHtml: `${r('原水', 'げんすい')}は、どんな${r('水', 'みず')}かな？`,
+    choicesHtml: [
+      `まだきれいにしていない${r('川', 'かわ')}やダムの${r('水', 'みず')}`,
+      `もうそのままのめる${r('水', 'みず')}`,
+      `${r('海', 'うみ')}の${r('水', 'みず')}`,
+    ],
+    correctIndex: 0,
+    hintHtml: `とりいれたばかりで、まだなにもしていない${r('水', 'みず')}だよ！`,
+    explainHtml: `そのとおり！ ${r('原水', 'げんすい')}は、まだきれいにしていない${r('川', 'かわ')}やダムの${r('水', 'みず')}だよ。これから9つの${r('工程', 'こうてい')}できれいにしていくよ！`,
+  },
   // ② 沈砂池
   {
     id: 'q2a',
@@ -79,6 +107,34 @@ const QUESTION_POOL: QuizQuestion[] = [
     correctIndex: 1,
     hintHtml: `${r('流', 'なが')}れがゆっくりになると、${r('重', 'おも')}い${r('砂', 'すな')}が${r('底', 'そこ')}にしずみやすくなるよ！`,
     explainHtml: `だいせいかい！ ${r('流', 'なが')}れをゆっくりにして、${r('大', 'おお')}きな${r('砂', 'すな')}や${r('土', 'つち')}を${r('自然', 'しぜん')}にしずめるんだね！`,
+  },
+  {
+    id: 'q2c',
+    stageId: 2,
+    stageTagHtml: `② ${r('沈砂池', 'ちんさち')}`,
+    questionHtml: `${r('大', 'おお')}きな${r('砂', 'すな')}や${r('土', 'つち')}が${r('水', 'みず')}の${r('底', 'そこ')}にしずむのは なぜかな？`,
+    choicesHtml: [
+      `${r('水', 'みず')}より${r('重', 'おも')}いから`,
+      `${r('水', 'みず')}よりかるいから`,
+      `${r('水', 'みず')}にとけるから`,
+    ],
+    correctIndex: 0,
+    hintHtml: `${r('重', 'おも')}いものは したにしずむよ！`,
+    explainHtml: `せいかい！ ${r('砂', 'すな')}や${r('土', 'つち')}は${r('水', 'みず')}より${r('重', 'おも')}いから、${r('流', 'なが')}れがゆるやかになると${r('自然', 'しぜん')}に${r('底', 'そこ')}にしずむよ！`,
+  },
+  {
+    id: 'q2d',
+    stageId: 2,
+    stageTagHtml: `② ${r('沈砂池', 'ちんさち')}`,
+    questionHtml: `${r('沈砂池', 'ちんさち')}のあと、${r('水', 'みず')}はどこへすすむかな？`,
+    choicesHtml: [
+      `${r('着水井', 'ちゃくすいせい')}`,
+      `${r('消毒設備', 'しょうどくせつび')}`,
+      `${r('配水池', 'はいすいち')}`,
+    ],
+    correctIndex: 0,
+    hintHtml: `つぎは${r('水', 'みず')}の${r('量', 'りょう')}や${r('流', 'なが')}れをととのえる${r('池', 'いけ')}だよ！`,
+    explainHtml: `そのとおり！ ${r('沈砂池', 'ちんさち')}のつぎは「<strong>${r('着水井', 'ちゃくすいせい')}</strong>」だよ！`,
   },
   // ③ 着水井
   {
@@ -109,6 +165,34 @@ const QUESTION_POOL: QuizQuestion[] = [
     hintHtml: `「${r('水', 'みず')}が${r('着', 'つ')}く」と${r('書', 'か')}くことばだよ！`,
     explainHtml: `せいかい！ 「<strong>${r('着水井', 'ちゃくすいせい')}</strong>」で${r('水', 'みず')}の${r('量', 'りょう')}や${r('流', 'なが')}れをととのえるよ！`,
   },
+  {
+    id: 'q3c',
+    stageId: 3,
+    stageTagHtml: `③ ${r('着水井', 'ちゃくすいせい')}`,
+    questionHtml: `${r('着水井', 'ちゃくすいせい')}で${r('水', 'みず')}の${r('流', 'なが')}れをおちつかせるのは なぜかな？`,
+    choicesHtml: [
+      `つぎの${r('工程', 'こうてい')}で${r('薬品', 'やくひん')}をまぜやすくするため`,
+      `${r('水', 'みず')}をこおらせるため`,
+      `${r('水', 'みず')}に${r('色', 'いろ')}をつけるため`,
+    ],
+    correctIndex: 0,
+    hintHtml: `ざぶざぶしたままでは、つぎの${r('薬品', 'やくひん')}がうまくまざらないよ！`,
+    explainHtml: `ばっちり！ ${r('流', 'なが')}れをおちつかせておくと、つぎの${r('混和池', 'こんわち')}で${r('凝集剤', 'ぎょうしゅうざい')}をしっかりまぜることができるよ！`,
+  },
+  {
+    id: 'q3d',
+    stageId: 3,
+    stageTagHtml: `③ ${r('着水井', 'ちゃくすいせい')}`,
+    questionHtml: `${r('着水井', 'ちゃくすいせい')}をとおったあと、${r('水', 'みず')}の${r('流', 'なが')}れは どうなるかな？`,
+    choicesHtml: [
+      `おちつく`,
+      `もっとはやくなる`,
+      `なくなる`,
+    ],
+    correctIndex: 0,
+    hintHtml: `こうてい3のミッションを おもいだしてみよう！`,
+    explainHtml: `せいかい！ ${r('着水井', 'ちゃくすいせい')}をとおると、${r('水', 'みず')}の${r('流', 'なが')}れがおちつくよ！`,
+  },
   // ④ 混和池
   {
     id: 'q4a',
@@ -137,6 +221,34 @@ const QUESTION_POOL: QuizQuestion[] = [
     correctIndex: 1,
     hintHtml: `${r('薬品', 'やくひん')}が${r('水', 'みず')}ぜんたいにひろがるようによくまぜるよ！`,
     explainHtml: `ばっちり！ ${r('混和池', 'こんわち')}では${r('薬品', 'やくひん')}がいきわたるように、すばやくよくまぜるんだね！`,
+  },
+  {
+    id: 'q4c',
+    stageId: 4,
+    stageTagHtml: `④ ${r('混和池', 'こんわち')}`,
+    questionHtml: `${r('凝集剤', 'ぎょうしゅうざい')}を${r('入', 'い')}れるのは、なんのためかな？`,
+    choicesHtml: [
+      `${r('細', 'こま')}かいよごれをあつめやすくするため`,
+      `${r('水', 'みず')}をあたためるため`,
+      `${r('水', 'みず')}の${r('色', 'いろ')}をぬくため`,
+    ],
+    correctIndex: 0,
+    hintHtml: `「あつめる」という${r('漢字', 'かんじ')}が なまえに${r('入', 'はい')}っているよ！`,
+    explainHtml: `そのとおり！ ${r('凝集剤', 'ぎょうしゅうざい')}は、${r('細', 'こま')}かいよごれをあつめやすくする${r('薬品', 'やくひん')}だよ！`,
+  },
+  {
+    id: 'q4d',
+    stageId: 4,
+    stageTagHtml: `④ ${r('混和池', 'こんわち')}`,
+    questionHtml: `${r('混和池', 'こんわち')}のつぎの${r('工程', 'こうてい')}は どこかな？`,
+    choicesHtml: [
+      `フロック${r('形成池', 'けいせいち')}`,
+      `${r('ろ過池', 'ろかち')}`,
+      `${r('取水口', 'しゅすいこう')}`,
+    ],
+    correctIndex: 0,
+    hintHtml: `まぜたよごれが かたまりになる${r('池', 'いけ')}だよ！`,
+    explainHtml: `せいかい！ ${r('混和池', 'こんわち')}のつぎは「<strong>フロック${r('形成池', 'けいせいち')}</strong>」だよ！`,
   },
   // ⑤ フロック形成池
   {
@@ -167,6 +279,34 @@ const QUESTION_POOL: QuizQuestion[] = [
     hintHtml: `こうてい5の${r('池', 'いけ')}のなまえを おもいだしてみよう！`,
     explainHtml: `そのとおり！ よごれがくっつきあったかたまりを「<strong>フロック</strong>」というよ！`,
   },
+  {
+    id: 'q5c',
+    stageId: 5,
+    stageTagHtml: `⑤ フロック${r('形成池', 'けいせいち')}`,
+    questionHtml: `フロック${r('形成池', 'けいせいち')}でゆっくりまぜるのは なぜかな？`,
+    choicesHtml: [
+      `はやくまぜると かたまりがこわれてしまうから`,
+      `はやくまぜたほうが きれいになるから`,
+      `まぜなくても かたまりができるから`,
+    ],
+    correctIndex: 0,
+    hintHtml: `せっかくできた かたまりが ばらばらになっちゃうよ！`,
+    explainHtml: `だいせいかい！ はやくまぜすぎるとフロックがこわれてしまうから、ゆっくりまぜるんだね！`,
+  },
+  {
+    id: 'q5d',
+    stageId: 5,
+    stageTagHtml: `⑤ フロック${r('形成池', 'けいせいち')}`,
+    questionHtml: `フロックができたら、つぎはどこへすすむかな？`,
+    choicesHtml: [
+      `${r('沈殿池', 'ちんでんち')}`,
+      `${r('消毒設備', 'しょうどくせつび')}`,
+      `${r('浄水池', 'じょうすいち')}`,
+    ],
+    correctIndex: 0,
+    hintHtml: `できたフロックを ${r('底', 'そこ')}にしずめる${r('池', 'いけ')}だよ！`,
+    explainHtml: `せいかい！ フロックができたら、つぎは「<strong>${r('沈殿池', 'ちんでんち')}</strong>」へすすむよ！`,
+  },
   // ⑥ 沈殿池
   {
     id: 'q6a',
@@ -195,6 +335,34 @@ const QUESTION_POOL: QuizQuestion[] = [
     correctIndex: 1,
     hintHtml: `${r('重', 'おも')}いフロックはしたにしずむよ！`,
     explainHtml: `だいせいかい！ ${r('上', 'うえ')}のほうに、よごれのすくないきれいな${r('水', 'みず')}がのこるんだね！`,
+  },
+  {
+    id: 'q6c',
+    stageId: 6,
+    stageTagHtml: `⑥ ${r('沈殿池', 'ちんでんち')}`,
+    questionHtml: `${r('沈殿池', 'ちんでんち')}では、なぜ${r('水', 'みず')}をしずかにしておくのかな？`,
+    choicesHtml: [
+      `フロックがゆっくり${r('底', 'そこ')}にしずむから`,
+      `${r('水', 'みず')}をこおらせるため`,
+      `さかなをよぶため`,
+    ],
+    correctIndex: 0,
+    hintHtml: `ゆらすとしずみにくくなるよ！`,
+    explainHtml: `せいかい！ ${r('水', 'みず')}をしずかにしておくと、フロックがゆっくり${r('底', 'そこ')}にしずんでいくよ！`,
+  },
+  {
+    id: 'q6d',
+    stageId: 6,
+    stageTagHtml: `⑥ ${r('沈殿池', 'ちんでんち')}`,
+    questionHtml: `${r('沈殿池', 'ちんでんち')}のつぎの${r('工程', 'こうてい')}は どこかな？`,
+    choicesHtml: [
+      `${r('ろ過池', 'ろかち')}`,
+      `${r('取水口', 'しゅすいこう')}`,
+      `${r('混和池', 'こんわち')}`,
+    ],
+    correctIndex: 0,
+    hintHtml: `${r('砂', 'すな')}の${r('層', 'そう')}で こす${r('池', 'いけ')}だよ！`,
+    explainHtml: `そのとおり！ ${r('沈殿池', 'ちんでんち')}のつぎは「<strong>${r('ろ過池', 'ろかち')}</strong>」だよ！`,
   },
   // ⑦ ろ過池
   {
@@ -225,12 +393,40 @@ const QUESTION_POOL: QuizQuestion[] = [
     hintHtml: `こうてい7のなまえだよ！`,
     explainHtml: `せいかい！ 「<strong>${r('ろ過池', 'ろかち')}</strong>」で${r('水', 'みず')}をこしてピカピカにするよ！`,
   },
+  {
+    id: 'q7c',
+    stageId: 7,
+    stageTagHtml: `⑦ ${r('ろ過池', 'ろかち')}`,
+    questionHtml: `${r('ろ過池', 'ろかち')}で${r('水', 'みず')}をゆっくり${r('流', 'なが')}すと、どうしてよごれがよくとれるのかな？`,
+    choicesHtml: [
+      `${r('砂', 'すな')}の${r('層', 'そう')}にゆっくりとおるので よごれがつかまりやすいから`,
+      `はやく${r('流', 'なが')}すほど よごれがよくとれるから`,
+      `${r('水', 'みず')}があたたかくなるから`,
+    ],
+    correctIndex: 0,
+    hintHtml: `ゆっくりとおると、すなとよごれが ふれあう時間が ながくなるよ！`,
+    explainHtml: `ばっちり！ ゆっくり${r('流', 'なが')}すと、${r('小', 'ちい')}さなよごれが${r('砂', 'すな')}の${r('層', 'そう')}にしっかりつかまるよ！`,
+  },
+  {
+    id: 'q7d',
+    stageId: 7,
+    stageTagHtml: `⑦ ${r('ろ過池', 'ろかち')}`,
+    questionHtml: `${r('ろ過池', 'ろかち')}をとおったあと、${r('水', 'みず')}はどうなるかな？`,
+    choicesHtml: [
+      `${r('小', 'ちい')}さなよごれがとれて すきとおる`,
+      `にごりがふえる`,
+      `${r('色', 'いろ')}がつく`,
+    ],
+    correctIndex: 0,
+    hintHtml: `${r('砂', 'すな')}の${r('層', 'そう')}をとおった${r('水', 'みず')}を おもいだしてみよう！`,
+    explainHtml: `せいかい！ ${r('ろ過池', 'ろかち')}をとおると、のこっていた${r('小', 'ちい')}さなよごれがとれて すきとおった${r('水', 'みず')}になるよ！`,
+  },
   // ⑧ 消毒設備
   {
     id: 'q8a',
     stageId: 8,
     stageTagHtml: `⑧ ${r('消毒設備', 'しょうどくせつび')}`,
-    questionHtml: `${r('消毒設備', 'しょうどくせつび')}で、${r('目', 'め')}に${r('見', 'み')}えない${r('病原菌', 'びょうげんきん')}をなくして${r('安全', 'あんぜん')}な${r('水', 'みず')}にするためにつかうものは なあに？`,
+    questionHtml: `${r('消毒設備', 'しょうどくせつび')}で、${r('目', 'め')}に${r('見', 'み')}えない${r('病原菌', 'びょうげんきん')}などが${r('病気', 'びょうき')}を${r('起', 'お')}こす${r('働', 'はたら')}きをおさえて${r('安全', 'あんぜん')}な${r('水', 'みず')}にするためにつかうものは なあに？`,
     choicesHtml: [
       `${r('砂利', 'じゃり')}`,
       `${r('塩素', 'えんそ')}`,
@@ -238,7 +434,7 @@ const QUESTION_POOL: QuizQuestion[] = [
     ],
     correctIndex: 1,
     hintHtml: `こうてい8で しゅわしゅわのあわをだしたよ！`,
-    explainHtml: `ばっちり！ <strong>${r('塩素', 'えんそ')}</strong>をつかって${r('消毒', 'しょうどく')}し、${r('安全', 'あんぜん')}にのめる${r('水', 'みず')}にするんだよ！`,
+    explainHtml: `ばっちり！ <strong>${r('塩素', 'えんそ')}</strong>で${r('消毒', 'しょうどく')}すると、${r('病原菌', 'びょうげんきん')}などが${r('病気', 'びょうき')}を${r('起', 'お')}こす${r('働', 'はたら')}きをおさえられて、${r('安全', 'あんぜん')}にのめる${r('水', 'みず')}になるんだよ！`,
   },
   {
     id: 'q8b',
@@ -246,13 +442,41 @@ const QUESTION_POOL: QuizQuestion[] = [
     stageTagHtml: `⑧ ${r('消毒設備', 'しょうどくせつび')}`,
     questionHtml: `${r('見', 'み')}た${r('目', 'め')}がきれいになった${r('水', 'みず')}を さいごに${r('消毒', 'しょうどく')}するのは なぜかな？`,
     choicesHtml: [
-      `${r('目', 'め')}に${r('見', 'み')}えない${r('病原菌', 'びょうげんきん')}などをとりのぞき ${r('安全', 'あんぜん')}にするため`,
+      `${r('目', 'め')}に${r('見', 'み')}えない${r('病原菌', 'びょうげんきん')}などが${r('病気', 'びょうき')}を${r('起', 'お')}こす${r('働', 'はたら')}きをおさえ ${r('安全', 'あんぜん')}にするため`,
       `${r('水', 'みず')}に${r('色', 'いろ')}をつけるため`,
       `サイダーにするため`,
     ],
     correctIndex: 0,
     hintHtml: `けんびきょうでのぞいたとき、なにがいたかな？`,
     explainHtml: `だいせいかい！ ${r('消毒', 'しょうどく')}することで、あんしんしてゴクゴクのめる${r('水道水', 'すいどうすい')}になるんだね！`,
+  },
+  {
+    id: 'q8c',
+    stageId: 8,
+    stageTagHtml: `⑧ ${r('消毒設備', 'しょうどくせつび')}`,
+    questionHtml: `${r('塩素', 'えんそ')}で${r('消毒', 'しょうどく')}したあと、しばらく時間をかけるのは なぜかな？`,
+    choicesHtml: [
+      `${r('塩素', 'えんそ')}が${r('水', 'みず')}ぜんたいに広がって はたらく時間が必要だから`,
+      `${r('水', 'みず')}を冷やすため`,
+      `${r('水', 'みず')}の${r('色', 'いろ')}を変えるため`,
+    ],
+    correctIndex: 0,
+    hintHtml: `${r('塩素', 'えんそ')}は、入れたしゅんかんに ぜんぶはたらくわけじゃないよ！`,
+    explainHtml: `そのとおり！ ${r('塩素', 'えんそ')}が${r('水', 'みず')}ぜんたいに広がって、${r('病原菌', 'びょうげんきん')}などが${r('病気', 'びょうき')}を${r('起', 'お')}こす${r('働', 'はたら')}きをおさえるには 時間がいるんだね！`,
+  },
+  {
+    id: 'q8d',
+    stageId: 8,
+    stageTagHtml: `⑧ ${r('消毒設備', 'しょうどくせつび')}`,
+    questionHtml: `${r('消毒', 'しょうどく')}をすると、${r('病原菌', 'びょうげんきん')}はどうなるかな？`,
+    choicesHtml: [
+      `${r('病気', 'びょうき')}を${r('起', 'お')}こす${r('働', 'はたら')}きがおさえられる`,
+      `${r('大', 'おお')}きくなる`,
+      `ふえる`,
+    ],
+    correctIndex: 0,
+    hintHtml: `${r('塩素', 'えんそ')}のあわで よわくなっていくよ！`,
+    explainHtml: `せいかい！ ${r('塩素', 'えんそ')}で${r('消毒', 'しょうどく')}すると、${r('病原菌', 'びょうげんきん')}などが${r('病気', 'びょうき')}を${r('起', 'お')}こす${r('働', 'はたら')}きがおさえられて、${r('安全', 'あんぜん')}にのめる${r('水', 'みず')}になるよ！`,
   },
   // ⑨ 浄水池・配水池
   {
@@ -283,6 +507,34 @@ const QUESTION_POOL: QuizQuestion[] = [
     hintHtml: `こうてい9で くるくるまわしてつないだパイプだよ！`,
     explainHtml: `かんぺき！ ${r('水道管', 'すいどうかん')}をとおって、まいにちいつでもきれいな${r('水', 'みず')}がとどくんだね！`,
   },
+  {
+    id: 'q9c',
+    stageId: 9,
+    stageTagHtml: `⑨ ${r('浄水池', 'じょうすいち')}・${r('配水池', 'はいすいち')}`,
+    questionHtml: `${r('浄水池', 'じょうすいち')}のつぎは どこかな？`,
+    choicesHtml: [
+      `${r('配水池', 'はいすいち')}`,
+      `${r('沈砂池', 'ちんさち')}`,
+      `${r('混和池', 'こんわち')}`,
+    ],
+    correctIndex: 0,
+    hintHtml: `ためた${r('水', 'みず')}を みんなへおくるための${r('池', 'いけ')}だよ！`,
+    explainHtml: `せいかい！ ${r('浄水池', 'じょうすいち')}のつぎは「<strong>${r('配水池', 'はいすいち')}</strong>」だよ！`,
+  },
+  {
+    id: 'q9d',
+    stageId: 9,
+    stageTagHtml: `⑨ ${r('浄水池', 'じょうすいち')}・${r('配水池', 'はいすいち')}`,
+    questionHtml: `${r('配水池', 'はいすいち')}のはたらきは なあに？`,
+    choicesHtml: [
+      `きれいな${r('水', 'みず')}をためて、ひつようなときにみんなへおくりだす`,
+      `${r('川', 'かわ')}の${r('水', 'みず')}をとりいれる`,
+      `${r('大', 'おお')}きな${r('砂', 'すな')}をしずめる`,
+    ],
+    correctIndex: 0,
+    hintHtml: `こうてい9で ${r('水', 'みず')}をためておく ばしょだよ！`,
+    explainHtml: `そのとおり！ ${r('配水池', 'はいすいち')}は、きれいな${r('水', 'みず')}をためておいて、みんながつかうときに${r('水道管', 'すいどうかん')}へおくりだすよ！`,
+  },
 ];
 
 function pickQuizSet(): QuizQuestion[] {
@@ -303,6 +555,7 @@ export class QuizView {
   private hadWrongOnCurrent = false;
   private wrongTried = new Set<number>();
   private hintShown = false;
+  private hintUsedCount = 0;
   private firstTryScore = 0;
   private finished = false;
 
@@ -325,6 +578,13 @@ export class QuizView {
     this.startNewQuiz();
   }
 
+  /** テスト用のぞき見：いまの問題の正解インデックス（0/1/2）。学習アプリの
+   * 運転テストで「ヒントなし・まちがいなし」の正解を確かめるためのもの。 */
+  public getCurrentCorrectIndex(): number | null {
+    if (this.finished || this.questions.length === 0) return null;
+    return this.questions[this.qIndex].correctIndex;
+  }
+
   private startNewQuiz(): void {
     this.questions = pickQuizSet();
     this.qIndex = 0;
@@ -332,6 +592,7 @@ export class QuizView {
     this.hadWrongOnCurrent = false;
     this.wrongTried.clear();
     this.hintShown = false;
+    this.hintUsedCount = 0;
     this.firstTryScore = 0;
     this.finished = false;
     this.celebration.reset();
@@ -372,7 +633,7 @@ export class QuizView {
 
     const bestText =
       this.progress.quizRecord.plays > 0
-        ? `ベスト：${this.progress.quizRecord.bestFirstTry} / ${this.progress.quizRecord.totalQuestions}`
+        ? `ベスト（ノーミス）：${this.progress.quizRecord.bestFirstTry} / ${this.progress.quizRecord.totalQuestions}`
         : `はじめてのチャレンジ！`;
 
     this.parent.innerHTML = `
@@ -391,6 +652,7 @@ export class QuizView {
         <div class="quiz-body">
           <div class="quiz-mascot-panel" data-quiz-canvas-wrap>
             <canvas class="quiz-mascot-canvas"></canvas>
+            <img class="quiz-navi-img" src="${getNaviForStage(q.stageId).file}" alt="${getNaviForStage(q.stageId).name}">
             <div class="quiz-mascot-caption">
               ${this.answered ? '✨ だいせいかい！' : 'しずくちゃんと いっしょに かんがえよう！'}
             </div>
@@ -456,6 +718,7 @@ export class QuizView {
     this.parent.querySelector('[data-hint-btn]')?.addEventListener('click', () => {
       sound.playPlop();
       this.hintShown = true;
+      this.hintUsedCount++;
       this.renderView();
     });
 
@@ -483,7 +746,9 @@ export class QuizView {
         const idx = Number(btn.dataset.choice);
         if (idx === q.correctIndex) {
           this.answered = true;
-          if (!this.hadWrongOnCurrent) {
+          // ノーミス正解：ヒントも まちがいも なしで正解した問題だけ数える。
+          // ヒントを見てからの正解は「せいかい」だがノーミスには入らない。
+          if (!this.hadWrongOnCurrent && !this.hintShown) {
             this.firstTryScore++;
           }
           this.renderView();
@@ -533,16 +798,17 @@ export class QuizView {
               <canvas class="quiz-mascot-canvas"></canvas>
             </div>
             <div class="quiz-score-big">
-              一発せいかい：<strong>${this.firstTryScore} / ${total}</strong> ${r('問', 'もん')}！
+              ノーミス${r('正解', 'せいかい')}：<strong>${this.firstTryScore} / ${total}</strong> ${r('問', 'もん')}！
             </div>
             <div class="quiz-score-sub">
-              ベストきろく：<strong>${this.progress.quizRecord.bestFirstTry} / ${total}</strong> ${r('問', 'もん')}（チャレンジ ${this.progress.quizRecord.plays}${r('回', 'かい')}め）
+              ベストきろく（ノーミス）：<strong>${this.progress.quizRecord.bestFirstTry} / ${total}</strong> ${r('問', 'もん')}（チャレンジ ${this.progress.quizRecord.plays}${r('回', 'かい')}め）
+              ${this.hintUsedCount > 0 ? `<br>ヒントをつかった${r('問題', 'もんだい')}：${this.hintUsedCount}${r('問', 'もん')}（ヒントをつかうと ノーミスには入らないよ）` : ''}
             </div>
             <div class="quiz-result-msg">
               ${
                 isPerfect
-                  ? `すごい！ 9つの${r('工程', 'こうてい')}すべて一発せいかいだよ！ きみはもう${r('浄水場', 'じょうすいじょう')}のマスターだね！`
-                  : `さいごまでがんばったね！ もういちどチャレンジして ぜんもんせいかいをめざそう！`
+                  ? `すごい！ 9つの${r('工程', 'こうてい')}すべてノーミス${r('正解', 'せいかい')}だよ！ きみはもう${r('浄水場', 'じょうすいじょう')}のマスターだね！`
+                  : `さいごまでがんばったね！ もういちどチャレンジして ぜんもんノーミス${r('正解', 'せいかい')}をめざそう！`
               }
             </div>
             <div class="quiz-actions-row">

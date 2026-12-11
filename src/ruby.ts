@@ -145,7 +145,7 @@ export const STAGES: Record<StageId, StageMeta> = {
     mapIcon: '✨',
     stampLabelHtml: `${r('消毒', 'しょうどく')}スタンプ`,
     learnWordHtml: `${r('消毒設備', 'しょうどくせつび')}・${r('塩素', 'えんそ')}`,
-    learnSummaryHtml: `${r('塩素', 'えんそ')}をつかって${r('消毒', 'しょうどく')}し、${r('水', 'みず')}の${r('中', 'なか')}にいる${r('目', 'め')}に${r('見', 'み')}えない${r('病原菌', 'びょうげんきん')}などを${r('取', 'と')}りのぞいて、${r('安全', 'あんぜん')}にのめる${r('水', 'みず')}にするよ！`,
+    learnSummaryHtml: `${r('塩素', 'えんそ')}をつかって${r('消毒', 'しょうどく')}し、${r('水', 'みず')}の${r('中', 'なか')}にいる${r('目', 'め')}に${r('見', 'み')}えない${r('病原菌', 'びょうげんきん')}などが${r('病気', 'びょうき')}を${r('起', 'お')}こす${r('働', 'はたら')}きをおさえて、${r('安全', 'あんぜん')}にのめる${r('水', 'みず')}にするよ！`,
     shizukuClearLineHtml: `ピカピカの${r('安全', 'あんぜん')}な${r('水', 'みず')}になったよ！ さいごは${r('浄水池', 'じょうすいち')}・${r('配水池', 'はいすいち')}からみんなにとどけよう！`,
     evolveToLevel: 4,
     waterTint: '#03a9f4',
@@ -169,6 +169,85 @@ export const STAGES: Record<StageId, StageMeta> = {
 };
 
 export const STAGE_ORDER: StageId[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+// ---- ナビキャラ（6人）----
+// りく＝忍者、そら＝剣士、かい＝魔法使い、さく＝聖職者ヒーラー、
+// つき＝弓使い、なみ＝守護騎士。顔画像は全員「07-encouraging」表情を
+// assets/navi/ に自前配置（出どころ：TT-sensei のナビキャラクター素材集
+// navi-character-、https://tt-sensei.github.io/navi-character-/）。
+// 担当は工程の内容に合うように割り当て、9工程で全員が必ず出る。
+// 3人は2工程担当：なみ②⑥、かい④⑤、さく⑦⑧。
+export type NaviId = 'riku' | 'sora' | 'kai' | 'saku' | 'tsuki' | 'nami';
+
+export interface NaviGuide {
+  id: NaviId;
+  name: string;
+  role: string;
+  file: string;
+  clearLine: string;
+}
+
+export const NAVI_GUIDES: Record<NaviId, NaviGuide> = {
+  riku: {
+    id: 'riku',
+    name: 'りく',
+    role: '忍者',
+    file: 'assets/navi/riku-07-encouraging.webp',
+    clearLine: 'すばやかったね！ つぎは なにする？',
+  },
+  sora: {
+    id: 'sora',
+    name: 'そら',
+    role: '剣士',
+    file: 'assets/navi/sora-07-encouraging.webp',
+    clearLine: 'まもりとどけたね！ つぎは なにする？',
+  },
+  kai: {
+    id: 'kai',
+    name: 'かい',
+    role: '魔法使い',
+    file: 'assets/navi/kai-07-encouraging.webp',
+    clearLine: 'まほうみたいだね！ つぎは なにする？',
+  },
+  saku: {
+    id: 'saku',
+    name: 'さく',
+    role: '聖職者ヒーラー',
+    file: 'assets/navi/saku-07-encouraging.webp',
+    clearLine: 'きれいになったね！ つぎは なにする？',
+  },
+  tsuki: {
+    id: 'tsuki',
+    name: 'つき',
+    role: '弓使い',
+    file: 'assets/navi/tsuki-07-encouraging.webp',
+    clearLine: 'ねらいどおり！ つぎは なにする？',
+  },
+  nami: {
+    id: 'nami',
+    name: 'なみ',
+    role: '守護騎士',
+    file: 'assets/navi/nami-07-encouraging.webp',
+    clearLine: 'まもれたね！ つぎは なにする？',
+  },
+};
+
+// 工程ごとの担当ナビ：①りく ②なみ ③つき ④かい ⑤かい ⑥なみ ⑦さく ⑧さく ⑨そら
+export const STAGE_NAVI: Record<StageId, NaviId> = {
+  1: 'riku',
+  2: 'nami',
+  3: 'tsuki',
+  4: 'kai',
+  5: 'kai',
+  6: 'nami',
+  7: 'saku',
+  8: 'saku',
+  9: 'sora',
+};
+
+export function getNaviForStage(stageId: StageId): NaviGuide {
+  return NAVI_GUIDES[STAGE_NAVI[stageId]];
+}
 
 export function getShizukuSprite(level: number): string {
   const clamped = Math.max(0, Math.min(4, Math.floor(level)));

@@ -18,8 +18,8 @@ export function preloadAllSprites(): void {
     'assets/sprites/shizuku_stage4.png',
     'assets/sprites/germ.png',
     'assets/sprites/townspeople.png',
-    'assets/backgrounds/plant_map.png',
-    'assets/backgrounds/goal_town.png',
+    'assets/backgrounds/plant_map.webp',
+    // goal_town.webp is loaded only when the goal screen opens (not preloaded).
   ];
   for (const u of urls) {
     loadSprite(u);

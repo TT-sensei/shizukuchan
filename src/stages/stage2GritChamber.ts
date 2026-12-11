@@ -23,6 +23,10 @@ interface SandGrain {
   stroke: string;
   state: 'tumbling' | 'sinking' | 'settled';
   phase: number;
+  // Natural settling: bigger (heavier) grains sink sooner and faster.
+  // No tap can sink a grain — only gravity does, once the flow is slowed.
+  sinkDelay: number;
+  sinkSpeed: number;
 }
 
 interface Ripple {
@@ -56,7 +60,6 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
   let wrapEl: HTMLElement | null = null;
   let instructionEl: HTMLElement | null = null;
   let slowBtn: HTMLButtonElement | null = null;
-  let assistBtn: HTMLButtonElement | null = null;
 
   const patternIdx = pickGritPatternIndex();
   const pattern = GRIT_PATTERNS[patternIdx];
@@ -85,12 +88,15 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
   for (let i = 0; i < pattern.count; i++) {
     const [color, stroke] = sandPalette[i % sandPalette.length];
     const bigBoost = pattern.id === 'boulders' ? 1.25 : 1.0;
+    const rx = (10 + Math.random() * 7) * bigBoost;
+    // Bigger grains are heavier: they start sinking sooner and fall faster.
+    const sizeNorm = Math.max(0, Math.min(1, (rx - 10) / 9));
     grains.push({
       x: 0.1 + ((i * 0.19) % 0.72) + (Math.random() - 0.5) * 0.06,
       y: 0.16 + ((i * 0.23) % 0.48),
       vx: 0.14 + Math.random() * 0.1,
       vy: (Math.random() - 0.5) * 0.04,
-      rx: (10 + Math.random() * 7) * bigBoost,
+      rx,
       ry: (8 + Math.random() * 5) * bigBoost,
       rot: Math.random() * Math.PI * 2,
       vRot: (Math.random() - 0.5) * 2.4,
@@ -98,6 +104,8 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
       stroke,
       state: 'tumbling',
       phase: Math.random() * Math.PI * 2,
+      sinkDelay: 0.25 + (1 - sizeNorm) * 1.1 + Math.random() * 0.4,
+      sinkSpeed: 0.11 + sizeNorm * 0.2,
     });
   }
 
@@ -121,12 +129,11 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
     if (!flowSlowed) {
       instructionEl.innerHTML = `<span>ステップ1：<strong>「${r('流', 'なが')}れを ゆっくりにする」</strong>をおして、${r('原水', 'げんすい')}のいきおいをよわめよう！</span><span>すな${r('取', 'と')}り：0%</span>`;
     } else if (settledCount < grains.length) {
-      instructionEl.innerHTML = `<span>ステップ2：${r('水', 'みず')}の${r('中', 'なか')}の<strong>${r('大', 'おお')}きな${r('砂', 'すな')}や${r('土', 'つち')}</strong>をタップして、${r('底', 'そこ')}にしずめよう！</span><span>すな${r('取', 'と')}り：<strong>${pct}%</strong></span>`;
+      instructionEl.innerHTML = `<span>ステップ2：${r('流', 'なが')}れがゆるやかになったよ。<strong>${r('大', 'おお')}きな${r('砂', 'すな')}ほど はやく</strong>${r('底', 'そこ')}にしずむよ。よく見てみよう！</span><span>すな${r('取', 'と')}り：<strong>${pct}%</strong></span>`;
     } else {
       instructionEl.innerHTML = `<span>やったね！ ${r('大', 'おお')}きな${r('砂', 'すな')}や${r('土', 'つち')}が${r('底', 'そこ')}にしずんだよ！</span><span>すな${r('取', 'と')}り：<strong>100%</strong></span>`;
     }
     if (slowBtn) slowBtn.style.display = flowSlowed ? 'none' : 'inline-flex';
-    if (assistBtn) assistBtn.style.display = flowSlowed && !completed && !celebrating ? 'inline-flex' : 'none';
   }
 
   function slowFlow(): void {
@@ -135,50 +142,10 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
     sound.playGateOpen();
     sound.updateAmbienceParams(0.55, 0.4);
     callbacks.showToast(
-      `${r('流', 'なが')}れがゆっくりになったよ！ ${r('大', 'おお')}きな${r('砂', 'すな')}や${r('土', 'つち')}をタップしてしずめよう！`,
+      `${r('流', 'なが')}れがゆっくりになったよ！ ${r('重', 'おも')}い${r('大', 'おお')}きな${r('砂', 'すな')}から じゅんばんに しずんでいくよ。よく見てみよう！`,
       true
     );
     updateInstruction();
-  }
-
-  function sinkNear(px: number, py: number, radiusPx: number): number {
-    const basin = getBasinRect();
-    let hit = 0;
-    for (const g of grains) {
-      if (g.state !== 'tumbling') continue;
-      const gx = basin.x + g.x * basin.w;
-      const gy = basin.y + g.y * basin.h;
-      if (Math.hypot(gx - px, gy - py) <= radiusPx) {
-        g.state = 'sinking';
-        g.vx *= 0.25;
-        g.vy = 0.28 + Math.random() * 0.14;
-        hit++;
-      }
-    }
-    return hit;
-  }
-
-  function triggerAssist(): void {
-    if (!flowSlowed || completed || celebrating) return;
-    const basin = getBasinRect();
-    let count = 0;
-    for (const g of grains) {
-      if (g.state === 'tumbling' && count < 4) {
-        g.state = 'sinking';
-        g.vx *= 0.2;
-        g.vy = 0.32;
-        ripples.push({
-          x: basin.x + g.x * basin.w,
-          y: basin.y + g.y * basin.h,
-          r: 8,
-          alpha: 0.9,
-        });
-        count++;
-      }
-    }
-    if (count > 0) {
-      sound.playPokoPoko(3, 0.45);
-    }
   }
 
   function handlePointerDown(ev: PointerEvent): void {
@@ -188,13 +155,10 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
       slowFlow();
       return;
     }
-    const hits = sinkNear(x, y, 72);
+    // Tapping never sinks sand — it only makes a ripple.
+    // Sand sinks by itself because it is heavier than water.
     ripples.push({ x, y, r: 10, alpha: 1 });
-    if (hits > 0) {
-      sound.playWaterSplash(0.75);
-    } else {
-      sound.playBubble(0.95, 0.13);
-    }
+    sound.playBubble(0.95, 0.13);
   }
 
   function lerpRgb(a: [number, number, number], b: [number, number, number], t: number): string {
@@ -285,15 +249,6 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
       const gx = basin.x + g.x * basin.w;
       const gy = basin.y + g.y * basin.h;
 
-      if (g.state === 'tumbling' && flowSlowed) {
-        const pulse = 0.5 + 0.5 * Math.sin(time * 5 + g.phase);
-        c.beginPath();
-        c.arc(gx, gy, Math.max(g.rx, g.ry) + 6, 0, Math.PI * 2);
-        c.strokeStyle = `rgba(255, 235, 59, ${pulse})`;
-        c.lineWidth = 3;
-        c.stroke();
-      }
-
       c.save();
       c.translate(gx, gy);
       c.rotate(g.rot);
@@ -375,7 +330,6 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
           </div>
           <div class="stage-controls-bar">
             <button class="btn btn-gold" data-slow-btn>① ${r('流', 'なが')}れを ゆっくりにする</button>
-            <button class="btn btn-primary" data-assist-btn style="display:none;">すなを しずめる（おたすけ）</button>
           </div>
         </div>
       `;
@@ -385,7 +339,6 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
       canvas = container.querySelector('canvas');
       ctx = canvas ? canvas.getContext('2d') : null;
       slowBtn = container.querySelector('[data-slow-btn]');
-      assistBtn = container.querySelector('[data-assist-btn]');
 
       container.querySelector('[data-restart-stage]')?.addEventListener('click', () => {
         sound.playPlop();
@@ -396,7 +349,6 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
         callbacks.onBackToMap();
       });
       slowBtn?.addEventListener('click', slowFlow);
-      assistBtn?.addEventListener('click', triggerAssist);
 
       if (canvas && wrapEl) {
         const res = resizeCanvasToContainer(canvas, wrapEl);
@@ -430,6 +382,15 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
 
       for (const g of grains) {
         if (g.state === 'tumbling') {
+          if (flowSlowed) {
+            // Flow is slow now: gravity takes over. Bigger grains start first.
+            g.sinkDelay -= dt;
+            if (g.sinkDelay <= 0) {
+              g.state = 'sinking';
+              g.vx *= 0.2;
+              g.vy = g.sinkSpeed;
+            }
+          }
           g.x += g.vx * speedMult * dt;
           const waveY = pattern.id === 'waves' ? Math.sin(time * 3.5 + g.phase) * 0.05 : Math.sin(time * 2 + g.phase) * 0.02;
           g.y += (g.vy + waveY) * dt;
@@ -445,7 +406,7 @@ export function createStage2GritChamber(callbacks: StageCallbacks): StageControl
         } else if (g.state === 'sinking') {
           g.x += g.vx * dt;
           g.y += g.vy * dt;
-          g.vy += 0.36 * dt;
+          g.vy += 0.05 * dt;
           g.rot += g.vRot * 0.3 * dt;
           if (g.y >= 0.87) {
             g.y = 0.87 + Math.random() * 0.04;

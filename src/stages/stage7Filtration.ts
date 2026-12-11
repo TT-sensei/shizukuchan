@@ -10,21 +10,24 @@ import {
   resizeCanvasToContainer,
 } from './canvasUtils';
 
-interface FilterDrop {
+// Depth filtration, observed — not a dodge game.
+// Water flows down through sand and gravel layers. Fine dirt carried by the
+// water gets caught in the sand layer; clean water gathers at the bottom.
+// Flowing slowly catches dirt better; flowing fast fills the clean chamber
+// sooner but lets more dirt slip through. Nothing here is "avoided".
+
+interface WaterDrop {
   x: number;
   y: number;
   speed: number;
-  dirty: boolean;
 }
 
-interface FallingEntity {
-  id: number;
-  lane: 0 | 1 | 2;
-  y: number; // 0..1 normalized inside tank
-  speed: number;
-  kind: 'germ' | 'bubble';
-  wobblePhase: number;
-  collected?: boolean;
+interface DirtParticle {
+  x: number;
+  y: number;
+  state: 'falling' | 'trapped' | 'passed';
+  trapX: number;
+  trapY: number;
 }
 
 interface SparkleParticle {
@@ -36,24 +39,34 @@ interface SparkleParticle {
   color: string;
 }
 
-type Stage3Phase = 'ready' | 'action' | 'valve';
-type WaveCourseId = 'zigzag' | 'centerSplit' | 'sweep' | 'remix';
+type FilterPhase = 'ready' | 'filtering' | 'valve';
+type FlowSpeed = 'slow' | 'normal' | 'fast';
 
-const WAVE_COURSES: Array<{ id: WaveCourseId; label: string }> = [
-  { id: 'zigzag', label: 'ジグザグ コース' },
-  { id: 'centerSplit', label: 'まんなか とっぱ' },
-  { id: 'sweep', label: 'なみのり レーン' },
-  { id: 'remix', label: 'ランダム チャレンジ' },
+const FLOW_SPEEDS: Record<FlowSpeed, { label: string; dropSpeed: number; trapRate: number; spawnGap: number }> = {
+  slow: { label: 'ゆっくり', dropSpeed: 0.12, trapRate: 2.6, spawnGap: 0.34 },
+  normal: { label: 'ふつう', dropSpeed: 0.2, trapRate: 1.4, spawnGap: 0.24 },
+  fast: { label: 'はやく', dropSpeed: 0.32, trapRate: 0.65, spawnGap: 0.17 },
+};
+
+type FilterPatternId = 'few' | 'normal' | 'many' | 'plenty';
+
+const FILTER_PATTERNS: Array<{ id: FilterPatternId; label: string; dirtTotal: number; requiredTrapped: number }> = [
+  { id: 'few', label: 'よごれ すくなめ', dirtTotal: 16, requiredTrapped: 11 },
+  { id: 'normal', label: 'よごれ ふつう', dirtTotal: 18, requiredTrapped: 12 },
+  { id: 'many', label: 'よごれ おおめ', dirtTotal: 20, requiredTrapped: 14 },
+  { id: 'plenty', label: 'よごれ たっぷり', dirtTotal: 22, requiredTrapped: 15 },
 ];
 
-let lastFiltrationCourseIdx = -1;
+let lastFiltrationPatternIdx = -1;
 
-function pickFiltrationCourseIndex(): number {
-  const candidates = WAVE_COURSES.map((_, i) => i).filter((i) => i !== lastFiltrationCourseIdx);
+function pickFiltrationPatternIndex(): number {
+  const candidates = FILTER_PATTERNS.map((_, i) => i).filter((i) => i !== lastFiltrationPatternIdx);
   const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-  lastFiltrationCourseIdx = chosen;
+  lastFiltrationPatternIdx = chosen;
   return chosen;
 }
+
+const CLEAN_DROPS_NEEDED = 36;
 
 export function createStage7Filtration(callbacks: StageCallbacks): StageController {
   let canvas: HTMLCanvasElement | null = null;
@@ -62,51 +75,40 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
   let instructionEl: HTMLElement | null = null;
   let controlsBar: HTMLElement | null = null;
 
-  const courseIdx = pickFiltrationCourseIndex();
-  const waveCourse = WAVE_COURSES[courseIdx];
-  const reverseSweep = Math.random() < 0.5;
+  const patternIdx = pickFiltrationPatternIndex();
+  const filterPattern = FILTER_PATTERNS[patternIdx];
 
   let width = 800;
   let height = 420;
   let time = 0;
 
-  let phase: Stage3Phase = 'ready';
-  let filterProgress = 0; // 0..1
+  let phase: FilterPhase = 'ready';
+  let flowSpeed: FlowSpeed = 'slow';
+  let cleanFill = 0; // 0..1 clean water gathered at the bottom
+  let trappedCount = 0;
+  let missedCount = 0;
+  let dirtSpawned = 0;
+  let dirtResolved = 0;
+  // Local copy: the batch can grow if too little dirt was caught (never mutates the shared pattern).
+  let dirtTotal = filterPattern.dirtTotal;
   let outletDirection: 'drain' | 'next' = 'drain';
   let celebrating = false;
   let celebrateTimer = 0;
   let completed = false;
   const celebration = new StageCelebrationFx();
 
-  // Mini action game state (3 filter-gap lanes: 0=left, 1=center, 2=right)
-  let playerLane: 0 | 1 | 2 = 1;
-  let playerLaneVisual = 1; // smooth interpolation 0..2
-  let invulnTimer = 0;
-  let hitFlashTimer = 0;
-  let spawnTimer = 0.7;
-  let waveStep = 0;
-  let nextEntityId = 1;
-  let dodgedCount = 0;
-  const entities: FallingEntity[] = [];
   const sparkles: SparkleParticle[] = [];
-
-  const drops: FilterDrop[] = [];
-  for (let i = 0; i < 28; i++) {
-    drops.push({
-      x: 0.08 + Math.random() * 0.84,
-      y: Math.random() * 0.26,
-      speed: 0.15 + Math.random() * 0.13,
-      dirty: i % 2 === 0,
-    });
-  }
+  const cleanDrops: WaterDrop[] = [];
+  const dirt: DirtParticle[] = [];
+  const passedDots: Array<{ x: number; y: number }> = [];
+  let dropSpawnTimer = 0;
+  let dirtSpawnTimer = 0.6;
 
   const shizukuBefore = loadSprite('assets/sprites/shizuku_stage1.png');
   const shizukuAfter = loadSprite('assets/sprites/shizuku_stage2.png');
-  const germImg = loadSprite('assets/sprites/germ.png');
 
   let resizeHandler: (() => void) | null = null;
   let pointerHandler: ((e: PointerEvent) => void) | null = null;
-  let keyHandler: ((e: KeyboardEvent) => void) | null = null;
 
   function getLayout() {
     const isNarrow = width < 580;
@@ -125,11 +127,7 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
       w: valveW,
       h: valveH,
     };
-    const lanePad = Math.max(12, tankW * 0.06);
-    const laneAreaW = tankW - lanePad * 2;
-    const laneW = laneAreaW / 3;
-    const laneCenterX = (lane: number) => tankX + lanePad + laneW * (lane + 0.5);
-    return { tankX, tankY, tankW, tankH, valveRect, lanePad, laneW, laneCenterX };
+    return { tankX, tankY, tankW, tankH, valveRect };
   }
 
   function spawnSparkles(x: number, y: number, color = '#ffeb3b', count = 10): void {
@@ -154,19 +152,25 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
         <button class="btn btn-gold" data-act="pour">① ${r('砂', 'すな')}のフィルターに${r('水', 'みず')}を${r('流', 'なが')}す</button>
       `;
       controlsBar.querySelector('[data-act="pour"]')?.addEventListener('click', startPour);
-    } else if (phase === 'action') {
+    } else if (phase === 'filtering') {
+      const speedBtn = (key: FlowSpeed, label: string) =>
+        `<button class="btn ${flowSpeed === key ? 'btn-primary' : 'btn-soft'}" data-speed="${key}">${label}</button>`;
       controlsBar.innerHTML = `
-        <button class="btn btn-soft" data-lane="0">◀ ひだり</button>
-        <button class="btn btn-soft" data-lane="1">● まんなか</button>
-        <button class="btn btn-soft" data-lane="2">みぎ ▶</button>
+        <span style="font-weight:800;color:#01579b;font-size:14px;">${r('流', 'なが')}す はやさ：</span>
+        ${speedBtn('slow', '🐢 ゆっくり')}
+        ${speedBtn('normal', '🚶 ふつう')}
+        ${speedBtn('fast', '💨 はやく')}
       `;
-      controlsBar.querySelectorAll<HTMLButtonElement>('[data-lane]').forEach((btn) => {
+      controlsBar.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const lane = Number(btn.dataset.lane) as 0 | 1 | 2;
-          moveToLane(lane);
+          const next = btn.dataset.speed as FlowSpeed;
+          if (next !== flowSpeed) {
+            flowSpeed = next;
+            sound.playBubble(1.0 + (next === 'fast' ? 0.2 : 0), 0.13);
+            renderControls();
+          }
         });
       });
-      highlightLaneButtons();
     } else {
       controlsBar.innerHTML = `
         <button class="btn btn-soft" data-act="switch">② ${r('出口', 'でぐち')}パイプのむきをかえる</button>
@@ -177,21 +181,19 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     }
   }
 
-  function highlightLaneButtons(): void {
-    if (!controlsBar || phase !== 'action') return;
-    controlsBar.querySelectorAll<HTMLButtonElement>('[data-lane]').forEach((btn) => {
-      const lane = Number(btn.dataset.lane);
-      btn.className = lane === playerLane ? 'btn btn-primary' : 'btn btn-soft';
-    });
-  }
-
   function updateInstruction(): void {
     if (!instructionEl) return;
-    const pct = Math.round(filterProgress * 100);
+    const pct = Math.round(cleanFill * 100);
     if (phase === 'ready') {
       instructionEl.innerHTML = `<span>ステップ1：<strong>「${r('水', 'みず')}を${r('流', 'なが')}す」</strong>をおして、${r('砂', 'すな')}と${r('砂利', 'じゃり')}のフィルターを${r('通', 'とお')}してみよう！</span>`;
-    } else if (phase === 'action') {
-      instructionEl.innerHTML = `<span>${r('砂', 'すな')}がにごりをキャッチ！ すきまを${r('通', 'とお')}る<strong>ばい${r('菌', 'きん')}</strong>をレーンタップでよけよう！（あたってもやりなおせるよ）</span><span>ろ${r('過', 'か')}：<strong>${pct}%</strong></span>`;
+    } else if (phase === 'filtering') {
+      const speedHint =
+        flowSpeed === 'slow'
+          ? 'ゆっくり流すと よごれが すなに つかまりやすいよ！'
+          : flowSpeed === 'fast'
+            ? 'はやく流すと きれいな水は たまるけど、よごれが すりぬけやすいよ！'
+            : 'ふつうのはやさで 流れているよ！';
+      instructionEl.innerHTML = `<span>${r('砂', 'すな')}の${r('層', 'そう')}が よごれを つかまえているよ。${speedHint}</span><span>つかまえた：<strong>${trappedCount}/${filterPattern.requiredTrapped}</strong> ・ きれいな${r('水', 'みず')}：<strong>${pct}%</strong></span>`;
     } else if (outletDirection !== 'next') {
       instructionEl.innerHTML = `<span>ステップ2：${r('右', 'みぎ')}の<strong>「${r('出口', 'でぐち')}パイプ」</strong>をタップして、${r('消毒設備', 'しょうどくせつび')}のほうへむきをかえよう！</span><span>ろ${r('過', 'か')}：<strong>100%</strong></span>`;
     } else {
@@ -199,30 +201,23 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     }
   }
 
-  function moveToLane(lane: 0 | 1 | 2): void {
-    if (phase !== 'action' || completed) return;
-    if (playerLane !== lane) {
-      playerLane = lane;
-      sound.playBubble(1.0 + lane * 0.12, 0.13);
-      highlightLaneButtons();
-    }
-  }
-
   function startPour(): void {
     if (phase !== 'ready') return;
-    phase = 'action';
-    filterProgress = 0;
-    entities.length = 0;
-    spawnTimer = 0.55;
-    waveStep = 0;
-    playerLane = 1;
-    playerLaneVisual = 1;
-    invulnTimer = 0;
-    dodgedCount = 0;
+    phase = 'filtering';
+    cleanFill = 0;
+    trappedCount = 0;
+    missedCount = 0;
+    dirtSpawned = 0;
+    dirtResolved = 0;
+    cleanDrops.length = 0;
+    dirt.length = 0;
+    passedDots.length = 0;
+    dropSpawnTimer = 0.2;
+    dirtSpawnTimer = 0.6;
     sound.playSandFilterPour();
     sound.updateAmbienceParams(0.88, 1.5);
     callbacks.showToast(
-      `すきまを${r('通', 'とお')}ってくるばい${r('菌', 'きん')}をよけながら、きれいな${r('水', 'みず')}になろう！ レーンをタップしてうごかせるよ！`,
+      `${r('水', 'みず')}が${r('砂', 'すな')}の${r('層', 'そう')}をとおっているよ！ よごれがすなにつかまるのを よく見てみよう！`,
       true
     );
     renderControls();
@@ -277,89 +272,13 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     }
   }
 
-  function spawnWave(): void {
-    // Always leave at least 1 lane completely safe so 4th graders can always dodge fairly
-    const allLanes: Array<0 | 1 | 2> = [0, 1, 2];
-    const step = waveStep++;
-    let safeLane: 0 | 1 | 2 = 1;
-    let chosenGerms: Array<0 | 1 | 2> = [];
-    let bubbleLanes: Array<0 | 1 | 2> = [];
-    const baseSpeed = 0.26 + Math.random() * 0.06 + filterProgress * 0.06;
-
-    if (waveCourse.id === 'zigzag') {
-      const seq: Array<0 | 1 | 2> = reverseSweep ? [2, 1, 0, 1] : [0, 1, 2, 1];
-      safeLane = seq[step % seq.length];
-      const others = allLanes.filter((l) => l !== safeLane);
-      chosenGerms = step % 2 === 1 && filterProgress > 0.2 ? others : [others[step % others.length]];
-      bubbleLanes = Math.random() < 0.78 ? [safeLane] : [];
-    } else if (waveCourse.id === 'centerSplit') {
-      if (step % 2 === 0) {
-        // Safe center, germs on outer lanes
-        safeLane = 1;
-        chosenGerms = filterProgress > 0.22 ? [0, 2] : [Math.random() < 0.5 ? 0 : 2];
-        bubbleLanes = [1];
-      } else {
-        // Germ in center, safe outer lanes
-        chosenGerms = [1];
-        safeLane = (Math.random() < 0.5 ? 0 : 2) as 0 | 1 | 2;
-        bubbleLanes = Math.random() < 0.7 ? [safeLane] : [];
-      }
-    } else if (waveCourse.id === 'sweep') {
-      const seq: Array<0 | 1 | 2> = reverseSweep ? [2, 1, 0, 1, 2] : [0, 1, 2, 1, 0];
-      safeLane = seq[step % seq.length];
-      const others = allLanes.filter((l) => l !== safeLane);
-      chosenGerms = filterProgress > 0.3 && step % 3 === 2 ? others : [others[Math.floor(Math.random() * others.length)]];
-      // Occasionally reward with a bubble trail in the safe lane
-      bubbleLanes = Math.random() < 0.75 ? [safeLane] : [];
-    } else {
-      // Fresh randomized remix
-      safeLane = allLanes[Math.floor(Math.random() * 3)];
-      const germLanes = allLanes.filter((l) => l !== safeLane);
-      const count = Math.random() < 0.48 && filterProgress > 0.2 ? 2 : 1;
-      chosenGerms = count === 2 ? germLanes : [germLanes[Math.floor(Math.random() * germLanes.length)]];
-      if (Math.random() < 0.68) {
-        bubbleLanes = [safeLane];
-      }
-    }
-
-    for (let i = 0; i < chosenGerms.length; i++) {
-      const lane = chosenGerms[i];
-      entities.push({
-        id: nextEntityId++,
-        lane,
-        y: 0.05 + (i === 1 && waveCourse.id === 'remix' ? 0.04 : 0),
-        speed: baseSpeed + (i === 1 ? 0.02 : 0),
-        kind: 'germ',
-        wobblePhase: Math.random() * Math.PI * 2,
-      });
-    }
-
-    for (const lane of bubbleLanes) {
-      entities.push({
-        id: nextEntityId++,
-        lane,
-        y: 0.04,
-        speed: 0.24 + Math.random() * 0.03,
-        kind: 'bubble',
-        wobblePhase: Math.random() * Math.PI * 2,
-      });
-    }
-  }
-
   function handlePointerDown(ev: PointerEvent): void {
     if (!canvas || completed) return;
     const { x, y } = getCanvasPointerPos(canvas, ev);
-    const { tankX, tankY, tankW, tankH, valveRect, lanePad, laneW } = getLayout();
+    const { tankX, tankY, tankW, tankH, valveRect } = getLayout();
 
     if (phase === 'ready' && x >= tankX && x <= tankX + tankW && y >= tankY && y <= tankY + tankH) {
       startPour();
-      return;
-    }
-
-    if (phase === 'action' && x >= tankX && x <= tankX + tankW && y >= tankY && y <= tankY + tankH) {
-      const rel = x - (tankX + lanePad);
-      const laneIdx = Math.max(0, Math.min(2, Math.floor(rel / laneW))) as 0 | 1 | 2;
-      moveToLane(laneIdx);
       return;
     }
 
@@ -374,29 +293,12 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     }
   }
 
-  function handleKeyDown(ev: KeyboardEvent): void {
-    if (phase !== 'action' || completed) return;
-    if (ev.key === 'ArrowLeft' || ev.key === 'a' || ev.key === 'A') {
-      ev.preventDefault();
-      moveToLane(Math.max(0, playerLane - 1) as 0 | 1 | 2);
-    } else if (ev.key === 'ArrowRight' || ev.key === 'd' || ev.key === 'D') {
-      ev.preventDefault();
-      moveToLane(Math.min(2, playerLane + 1) as 0 | 1 | 2);
-    } else if (ev.key === '1') {
-      moveToLane(0);
-    } else if (ev.key === '2') {
-      moveToLane(1);
-    } else if (ev.key === '3') {
-      moveToLane(2);
-    }
-  }
-
   function render(): void {
     if (!ctx) return;
     const c = ctx;
     c.clearRect(0, 0, width, height);
 
-    const { tankX, tankY, tankW, tankH, valveRect, lanePad, laneW, laneCenterX } = getLayout();
+    const { tankX, tankY, tankW, tankH, valveRect } = getLayout();
 
     // Background
     c.fillStyle = '#e3f5ff';
@@ -441,59 +343,64 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
       c.fill();
     }
 
-    // Bottom clean water chamber
-    const cleanFillAlpha = phase !== 'ready' ? 0.35 + 0.65 * filterProgress : 0.22;
-    c.fillStyle = `rgba(79, 195, 247, ${cleanFillAlpha})`;
-    c.fillRect(tankX, yClean, tankW, tankY + tankH - yClean);
-
-    // 3 Vertical Filter-Gap Lanes overlay during action phase
-    if (phase === 'action') {
-      for (let l = 0; l < 3; l++) {
-        const lx = tankX + lanePad + l * laneW;
-        const isCurrent = l === playerLane;
-        c.fillStyle = isCurrent ? 'rgba(225, 245, 254, 0.32)' : 'rgba(255, 255, 255, 0.14)';
-        c.fillRect(lx + 4, tankY + 4, laneW - 8, tankH - 8);
-
-        c.strokeStyle = isCurrent ? 'rgba(2, 136, 209, 0.55)' : 'rgba(255, 255, 255, 0.45)';
-        c.lineWidth = isCurrent ? 2.5 : 1.5;
-        c.setLineDash([6, 6]);
-        c.strokeRect(lx + 4, tankY + 4, laneW - 8, tankH - 8);
-        c.setLineDash([]);
-
-        const pillY = tankY + tankH - 22;
-        drawRoundedRect(c, lx + 8, pillY - 11, laneW - 16, 22, 8);
-        c.fillStyle = isCurrent ? 'rgba(2, 136, 209, 0.88)' : 'rgba(255, 255, 255, 0.78)';
-        c.fill();
-        c.fillStyle = isCurrent ? '#ffffff' : '#01579b';
-        c.font = 'bold 11px sans-serif';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillText(l === 0 ? 'ひだり' : l === 1 ? 'まんなか' : 'みぎ', lx + laneW / 2, pillY);
-      }
+    // Bottom clean water chamber (fills up as clean drops arrive)
+    const cleanH = (tankY + tankH - yClean) * cleanFill;
+    if (cleanFill > 0) {
+      c.fillStyle = 'rgba(79, 195, 247, 0.85)';
+      c.fillRect(tankX, tankY + tankH - cleanH, tankW, cleanH);
+    } else {
+      c.fillStyle = 'rgba(79, 195, 247, 0.16)';
+      c.fillRect(tankX, yClean, tankW, tankY + tankH - yClean);
     }
 
-    // Flowing water drops & trapped fine dirt particles
+    // Dirt that slipped through settles at the very bottom of the clean chamber
+    for (const d of passedDots) {
+      c.beginPath();
+      c.arc(tankX + d.x * tankW, tankY + tankH - 8 - d.y * 10, 4, 0, Math.PI * 2);
+      c.fillStyle = '#795548';
+      c.fill();
+    }
+
+    // Trapped dirt stuck inside the sand layer
+    for (const d of dirt) {
+      if (d.state !== 'trapped') continue;
+      c.beginPath();
+      c.arc(tankX + d.trapX * tankW, ySand + d.trapY * (yGravel - ySand), 4.5, 0, Math.PI * 2);
+      c.fillStyle = '#5d4037';
+      c.fill();
+      c.beginPath();
+      c.arc(tankX + d.trapX * tankW, ySand + d.trapY * (yGravel - ySand), 7, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(93, 64, 55, 0.4)';
+      c.lineWidth = 1.5;
+      c.stroke();
+    }
+
+    // Falling clean drops and dirt particles
     if (phase !== 'ready') {
-      for (const d of drops) {
+      for (const drop of cleanDrops) {
+        const dx = tankX + drop.x * tankW;
+        const dy = tankY + drop.y * tankH;
+        const isClean = drop.y > 0.54;
+        c.beginPath();
+        c.arc(dx, dy, isClean ? 5 : 4, 0, Math.PI * 2);
+        c.fillStyle = isClean ? '#29b6f6' : '#90a4ae';
+        c.fill();
+      }
+      for (const d of dirt) {
+        if (d.state !== 'falling') continue;
         const dx = tankX + d.x * tankW;
         const dy = tankY + d.y * tankH;
-        if (d.dirty && d.y >= 0.28) {
-          c.beginPath();
-          c.arc(dx, tankY + 0.29 * tankH + d.x * 20, 4, 0, Math.PI * 2);
-          c.fillStyle = '#795548';
-          c.fill();
-        } else {
-          const isClean = d.y > 0.54;
-          c.beginPath();
-          c.arc(dx, dy, isClean ? 5 : 4, 0, Math.PI * 2);
-          c.fillStyle = isClean ? '#29b6f6' : '#90a4ae';
-          c.fill();
-        }
+        c.beginPath();
+        c.arc(dx, dy, 5, 0, Math.PI * 2);
+        c.fillStyle = '#795548';
+        c.fill();
+        c.strokeStyle = '#4e342e';
+        c.lineWidth = 1.5;
+        c.stroke();
       }
     }
 
     // Layer labels
-    const showFullLabels = phase !== 'action';
     const labels: Array<[string, number, string]> = [
       ['にごった水', tankY + (ySand - tankY) / 2, '#455a64'],
       ['砂（すな）の層', ySand + (yGravel - ySand) / 2, '#6d4c41'],
@@ -501,84 +408,16 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
       ['きれいな水', yClean + (tankY + tankH - yClean) / 2, '#01579b'],
     ];
     for (const [text, ly, color] of labels) {
-      const pw = showFullLabels ? 148 : 96;
-      const ph = showFullLabels ? 24 : 20;
+      const pw = 148;
+      const ph = 24;
       drawRoundedRect(c, tankX + 6, ly - ph / 2, pw, ph, 8);
-      c.fillStyle = showFullLabels ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.68)';
+      c.fillStyle = 'rgba(255,255,255,0.9)';
       c.fill();
       c.fillStyle = color;
-      c.font = showFullLabels ? 'bold 12px sans-serif' : 'bold 10px sans-serif';
+      c.font = 'bold 12px sans-serif';
       c.textAlign = 'left';
       c.textBaseline = 'middle';
       c.fillText(text, tankX + 12, ly);
-    }
-
-    // Action mini-game entities & Shizuku-chan inside tank
-    if (phase === 'action') {
-      for (const e of entities) {
-        const ex = laneCenterX(e.lane) + Math.sin(time * 5 + e.wobblePhase) * 5;
-        const ey = tankY + e.y * tankH;
-        if (e.kind === 'germ') {
-          if (e.y < 0.18) {
-            c.beginPath();
-            c.arc(laneCenterX(e.lane), tankY + 22, 16, 0, Math.PI * 2);
-            c.fillStyle = 'rgba(255, 112, 67, 0.35)';
-            c.fill();
-            c.fillStyle = '#d84315';
-            c.font = 'bold 14px sans-serif';
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            c.fillText('!', laneCenterX(e.lane), tankY + 22);
-          }
-          c.beginPath();
-          c.arc(ex, ey, 22, 0, Math.PI * 2);
-          c.fillStyle = 'rgba(255, 112, 67, 0.22)';
-          c.fill();
-          drawSpriteFitted(c, germImg, ex, ey, 42, 42);
-        } else {
-          c.beginPath();
-          c.arc(ex, ey, 16, 0, Math.PI * 2);
-          c.fillStyle = 'rgba(225, 245, 254, 0.92)';
-          c.fill();
-          c.strokeStyle = '#0288d1';
-          c.lineWidth = 2.5;
-          c.stroke();
-          c.fillStyle = '#0288d1';
-          c.font = 'bold 15px sans-serif';
-          c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          c.fillText('💧', ex, ey + 1);
-        }
-      }
-
-      const px = laneCenterX(playerLaneVisual);
-      const py = tankY + tankH * 0.72 + Math.sin(time * 5.5) * 4;
-      const blinkHide = invulnTimer > 0 && Math.floor(invulnTimer * 12) % 2 === 0;
-
-      if (!blinkHide) {
-        c.save();
-        if (invulnTimer > 0) {
-          c.beginPath();
-          c.arc(px, py, 32, 0, Math.PI * 2);
-          c.fillStyle = 'rgba(255, 245, 157, 0.45)';
-          c.fill();
-          c.strokeStyle = '#ffb300';
-          c.lineWidth = 2.5;
-          c.stroke();
-        }
-        const img = filterProgress >= 0.7 ? shizukuAfter : shizukuBefore;
-        const size = Math.min(62, laneW * 0.75);
-        drawSpriteFitted(c, img, px, py, size, size);
-        c.restore();
-      }
-
-      if (hitFlashTimer > 0) {
-        c.save();
-        c.strokeStyle = `rgba(255, 112, 67, ${Math.min(0.75, hitFlashTimer * 1.4)})`;
-        c.lineWidth = 8;
-        c.strokeRect(tankX + 2, tankY + 2, tankW - 4, tankH - 4);
-        c.restore();
-      }
     }
 
     // Sparkles
@@ -601,11 +440,11 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     c.lineTo(valveRect.x + 12, pipeY);
     c.stroke();
 
-    c.strokeStyle = filterProgress >= 1 ? '#29b6f6' : '#cfd8dc';
+    c.strokeStyle = phase === 'valve' ? '#29b6f6' : '#cfd8dc';
     c.lineWidth = 14;
     c.stroke();
 
-    // Right side panel: Filtration Progress Bar + Shizuku-chan preview
+    // Right side panel: filtration progress + Shizuku-chan preview
     const rightCenterX = valveRect.x + valveRect.w / 2;
     const meterW = valveRect.w - 16;
     const meterX = valveRect.x + 8;
@@ -614,19 +453,19 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     drawRoundedRect(c, meterX, meterY, meterW, 56, 12);
     c.fillStyle = 'rgba(255, 255, 255, 0.94)';
     c.fill();
-    c.strokeStyle = filterProgress >= 1 ? '#43a047' : '#0288d1';
+    c.strokeStyle = phase === 'valve' ? '#43a047' : '#0288d1';
     c.lineWidth = 2.5;
     c.stroke();
 
+    const meterLabel =
+      phase === 'valve'
+        ? 'ろか かんりょう！ 100%'
+        : `きれいな水 ${Math.round(cleanFill * 100)}% ・ よごれ ${trappedCount}/${filterPattern.requiredTrapped}`;
     c.fillStyle = '#01579b';
     c.font = 'bold 12px sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(
-      filterProgress >= 1 ? 'ろか かんりょう！ 100%' : `ろか ゲージ ${Math.round(filterProgress * 100)}%`,
-      rightCenterX,
-      meterY + 17
-    );
+    c.fillText(meterLabel, rightCenterX, meterY + 17);
 
     const barX = meterX + 12;
     const barY = meterY + 32;
@@ -634,13 +473,13 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     drawRoundedRect(c, barX, barY, barW, 14, 7);
     c.fillStyle = '#e1f5fe';
     c.fill();
-    if (filterProgress > 0) {
-      drawRoundedRect(c, barX, barY, Math.max(12, barW * filterProgress), 14, 7);
-      c.fillStyle = filterProgress >= 1 ? '#43a047' : '#29b6f6';
+    if (cleanFill > 0) {
+      drawRoundedRect(c, barX, barY, Math.max(12, barW * cleanFill), 14, 7);
+      c.fillStyle = phase === 'valve' ? '#43a047' : '#29b6f6';
       c.fill();
     }
 
-    const shizukuImg = filterProgress >= 0.85 || celebrating ? shizukuAfter : shizukuBefore;
+    const shizukuImg = phase === 'valve' || celebrating ? shizukuAfter : shizukuBefore;
     const syBase = meterY + 56 + (valveRect.y - (meterY + 56)) * 0.5;
     const maxS = Math.min(84, Math.max(46, valveRect.y - (meterY + 66)));
     if (!celebrating) {
@@ -685,7 +524,7 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     c.fillStyle = '#546e7a';
     c.font = 'bold 11px sans-serif';
     c.fillText(
-      phase !== 'valve' ? 'ばい菌をよけて 100%にしよう' : 'タップして むきをきりかえ',
+      phase !== 'valve' ? 'すなの層で よごれを つかまえよう' : 'タップして むきをきりかえ',
       rightCenterX,
       valveRect.y + valveRect.h * 0.74
     );
@@ -704,7 +543,7 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
           <div class="stage-header">
             <div class="stage-title-group">
               <span class="stage-pill">こうてい 7 / 9</span>
-              <span class="pattern-pill">${waveCourse.label}</span>
+              <span class="pattern-pill">${filterPattern.label}</span>
               <h2 class="stage-heading">${meta.nameHtml}「${meta.missionTitleHtml}」</h2>
             </div>
             <div class="stage-header-actions">
@@ -750,9 +589,7 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
           height = res.height;
         }
       };
-      keyHandler = handleKeyDown;
       window.addEventListener('resize', resizeHandler);
-      window.addEventListener('keydown', keyHandler);
 
       renderControls();
       updateInstruction();
@@ -761,10 +598,6 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
 
     update(dt: number) {
       time += dt;
-      if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
-      if (hitFlashTimer > 0) hitFlashTimer = Math.max(0, hitFlashTimer - dt);
-
-      playerLaneVisual += (playerLane - playerLaneVisual) * Math.min(1, dt * 16);
 
       for (let i = sparkles.length - 1; i >= 0; i--) {
         sparkles[i].x += sparkles[i].vx * dt;
@@ -773,81 +606,92 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
         if (sparkles[i].life <= 0) sparkles.splice(i, 1);
       }
 
-      if (phase !== 'ready') {
-        for (const d of drops) {
-          if (d.dirty && d.y >= 0.29) continue;
+      if (phase === 'filtering') {
+        const flow = FLOW_SPEEDS[flowSpeed];
+        const { tankX, tankY, tankW, tankH } = getLayout();
+        const sandTop = 0.24;
+        const sandBottom = 0.54;
+
+        // Spawn clean water drops and fine dirt carried by the water
+        dropSpawnTimer -= dt;
+        if (dropSpawnTimer <= 0) {
+          cleanDrops.push({ x: 0.08 + Math.random() * 0.84, y: 0.03, speed: flow.dropSpeed });
+          dropSpawnTimer = flow.spawnGap * (0.8 + Math.random() * 0.4);
+        }
+        dirtSpawnTimer -= dt;
+        if (dirtSpawnTimer <= 0 && dirtSpawned < dirtTotal) {
+          dirt.push({
+            x: 0.08 + Math.random() * 0.84,
+            y: 0.03,
+            state: 'falling',
+            trapX: 0,
+            trapY: 0,
+          });
+          dirtSpawned++;
+          dirtSpawnTimer = 0.85 + Math.random() * 0.4;
+        }
+
+        // Clean drops fall through and gather at the bottom
+        for (let i = cleanDrops.length - 1; i >= 0; i--) {
+          const d = cleanDrops[i];
           d.y += d.speed * dt;
-          if (d.y > 0.96) d.y = 0.04;
-        }
-      }
-
-      if (phase === 'action') {
-        const prevPct = Math.round(filterProgress * 100);
-        filterProgress = Math.min(1, filterProgress + dt * 0.09);
-
-        spawnTimer -= dt;
-        if (spawnTimer <= 0) {
-          spawnWave();
-          spawnTimer = (waveCourse.id === 'sweep' ? 0.98 : 1.05) - filterProgress * 0.18;
-        }
-
-        const { tankY, tankH, laneCenterX } = getLayout();
-        const playerYNorm = 0.72;
-
-        for (let i = entities.length - 1; i >= 0; i--) {
-          const e = entities[i];
-          e.y += e.speed * dt;
-
-          const sameLane = Math.abs(e.lane - playerLaneVisual) < 0.42;
-          const hitY = Math.abs(e.y - playerYNorm) < 0.095;
-          if (sameLane && hitY) {
-            const ex = laneCenterX(e.lane);
-            const ey = tankY + e.y * tankH;
-            if (e.kind === 'bubble') {
-              filterProgress = Math.min(1, filterProgress + 0.1);
-              sound.playCleanBubbleCollect(filterProgress);
-              spawnSparkles(ex, ey, '#29b6f6', 10);
-              entities.splice(i, 1);
-              continue;
-            } else if (e.kind === 'germ' && invulnTimer <= 0) {
-              invulnTimer = 1.25;
-              hitFlashTimer = 0.55;
-              filterProgress = Math.max(0, filterProgress - 0.07);
-              sound.playWrong();
-              spawnSparkles(ex, ey, '#ff7043', 8);
-              callbacks.showToast(
-                `あっ！ ばい${r('菌', 'きん')}にあたっちゃった！ だいじょうぶ、べつのレーンをタップしてよけよう！`
-              );
-              entities.splice(i, 1);
-              continue;
+          if (d.y >= 0.96) {
+            cleanDrops.splice(i, 1);
+            if (cleanFill < 1) {
+              cleanFill = Math.min(1, cleanFill + 1 / CLEAN_DROPS_NEEDED);
             }
           }
-
-          if (e.y > 0.98) {
-            if (e.kind === 'germ') {
-              dodgedCount++;
-              filterProgress = Math.min(1, filterProgress + 0.03);
-            }
-            entities.splice(i, 1);
-          }
         }
 
-        if (filterProgress >= 1) {
-          for (const e of entities) {
-            spawnSparkles(laneCenterX(e.lane), tankY + e.y * tankH, '#ffeb3b', 6);
+        // Dirt falls with the water; inside the sand layer it may get caught.
+        // Slow flow = more time in the layer = better catching.
+        let trappedNow = 0;
+        for (const d of dirt) {
+          if (d.state !== 'falling') continue;
+          d.y += flow.dropSpeed * dt;
+          if (d.y >= sandTop && d.y <= sandBottom) {
+            const trapP = 1 - Math.exp(-flow.trapRate * dt);
+            if (Math.random() < trapP) {
+              d.state = 'trapped';
+              d.trapX = d.x;
+              d.trapY = (d.y - sandTop) / (sandBottom - sandTop);
+              trappedCount++;
+              dirtResolved++;
+              trappedNow++;
+              spawnSparkles(tankX + d.x * tankW, tankY + d.y * tankH, '#ffeb3b', 5);
+            }
+          } else if (d.y > sandBottom && d.y >= 0.96) {
+            d.state = 'passed';
+            missedCount++;
+            dirtResolved++;
+            if (passedDots.length < 14) {
+              passedDots.push({ x: d.x, y: Math.random() });
+            }
           }
-          entities.length = 0;
+        }
+        if (trappedNow > 0) {
+          sound.playBubble(1.0 + trappedCount * 0.02, 0.1);
+          updateInstruction();
+        }
+
+        // Not enough dirt caught yet but the batch ran out: send a little more.
+        if (dirtResolved >= dirtSpawned && dirtSpawned >= dirtTotal && trappedCount < filterPattern.requiredTrapped) {
+          dirtTotal += 6;
+        }
+
+        const prevPct = Math.round(cleanFill * 100);
+        if (trappedCount >= filterPattern.requiredTrapped && cleanFill >= 1) {
           phase = 'valve';
           sound.updateAmbienceParams(0.6, 2.5);
           sound.playWaterFlow(0.6, 0.9);
           sound.playSparkle();
           callbacks.showToast(
-            `すごい！ ばい${r('菌', 'きん')}を${dodgedCount}${r('回', 'かい')}よけてろ${r('過', 'か')}かんりょう！ つぎは${r('出口', 'でぐち')}パイプをきりかえよう！`,
+            `すごい！ ${r('砂', 'すな')}の${r('層', 'そう')}がよごれを ${trappedCount}つ つかまえて、きれいな${r('水', 'みず')}がたまったよ！ つぎは${r('出口', 'でぐち')}パイプをきりかえよう！`,
             true
           );
           renderControls();
           updateInstruction();
-        } else if (Math.round(filterProgress * 100) !== prevPct) {
+        } else if (Math.round(cleanFill * 100) !== prevPct) {
           updateInstruction();
         }
       }
@@ -873,7 +717,6 @@ export function createStage7Filtration(callbacks: StageCallbacks): StageControll
     destroy() {
       if (resizeHandler) window.removeEventListener('resize', resizeHandler);
       if (canvas && pointerHandler) canvas.removeEventListener('pointerdown', pointerHandler);
-      if (keyHandler) window.removeEventListener('keydown', keyHandler);
     },
   };
 }

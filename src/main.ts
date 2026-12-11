@@ -4,7 +4,7 @@ import { GoalView } from './goalView';
 import { MapView } from './mapView';
 import { loadSavedState, saveGameProgress } from './platform';
 import { QuizView } from './quizView';
-import { getShizukuSprite, r, STAGE_ORDER, STAGES } from './ruby';
+import { getNaviForStage, getShizukuSprite, r, STAGE_ORDER, STAGES } from './ruby';
 import { preloadAllSprites } from './stages/canvasUtils';
 import { createStage1Intake } from './stages/stage1Intake';
 import { createStage2GritChamber } from './stages/stage2GritChamber';
@@ -340,6 +340,10 @@ function showStageClearModal(stageId: StageId): void {
       <div style="font-weight:800;color:#0277bd;font-size:clamp(14px,1.55vw,17px);line-height:1.6;">
         「${meta.shizukuClearLineHtml}」
       </div>
+      <div class="clear-navi-row">
+        <img src="${getNaviForStage(stageId).file}" alt="${getNaviForStage(stageId).name}">
+        <span>${getNaviForStage(stageId).name}（${getNaviForStage(stageId).role}）「${getNaviForStage(stageId).clearLine}」</span>
+      </div>
       <div class="clear-learn-box">
         <div class="clear-learn-tag">おぼえよう！ ${meta.learnWordHtml}</div>
         <div>${meta.learnSummaryHtml}</div>
@@ -470,6 +474,9 @@ window.game = {
   },
   openQuiz() {
     openQuiz();
+  },
+  quizCorrectIndex() {
+    return activeQuizView?.getCurrentCorrectIndex() ?? null;
   },
   completeCurrentStage() {
     if (progress.currentStage) {

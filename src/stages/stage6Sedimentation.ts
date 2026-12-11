@@ -16,13 +16,17 @@ interface MudParticle {
   vx: number;
   vy: number;
   radius: number;
-  state: 'floating' | 'clumping' | 'sinking' | 'settled';
+  state: 'floating' | 'sinking' | 'settled';
   clumpSize: number;
   phase: number;
   orbitAngle?: number;
   orbitRx?: number;
   orbitRy?: number;
   orbitSpeed?: number;
+  // Natural settling: bigger flocs sink sooner and faster once the pool is calm.
+  // Tapping never sinks a floc — it only disturbs the water and slows settling.
+  sinkDelay: number;
+  sinkSpeed: number;
 }
 
 interface Ripple {
@@ -55,8 +59,7 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
   let ctx: CanvasRenderingContext2D | null = null;
   let wrapEl: HTMLElement | null = null;
   let instructionEl: HTMLElement | null = null;
-  let coagBtn: HTMLButtonElement | null = null;
-  let settleWaveBtn: HTMLButtonElement | null = null;
+  let calmBtn: HTMLButtonElement | null = null;
 
   const patternIdx = pickSedimentPatternIndex();
   const driftPattern = DRIFT_PATTERNS[patternIdx];
@@ -64,12 +67,16 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
   let width = 800;
   let height = 420;
   let time = 0;
-  let coagulantAdded = false;
+  let poolCalmed = false;
   let settledCount = 0;
   const totalParticles = 16 + Math.floor(Math.random() * 5); // 16..20 particles each run
   let celebrating = false;
   let completed = false;
   let clearDelay = 0;
+  // How much the water is disturbed right now (0..1). Tapping stirs the pool
+  // and makes flocs sink more slowly — a gentle "don't shake it" discovery.
+  let disturb = 0;
+  let lastDisturbToastAt = -10;
   const celebration = new StageCelebrationFx();
 
   const particles: MudParticle[] = [];
@@ -80,10 +87,25 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
   const cluster1 = { x: 0.2 + Math.random() * 0.1, y: 0.25 + Math.random() * 0.15 };
   const cluster2 = { x: 0.56 + Math.random() * 0.12, y: 0.42 + Math.random() * 0.18 };
 
-  for (let i = 0; i < totalParticles; i++) {
+  function makeParticle(base: Partial<MudParticle>): MudParticle {
     const sizeTier = 9 + Math.floor(Math.random() * 9); // 9..17 px radius
-    const phase = Math.random() * Math.PI * 2;
+    const sizeNorm = (sizeTier - 9) / 8;
+    return {
+      x: 0.4,
+      y: 0.4,
+      vx: 0,
+      vy: 0,
+      radius: sizeTier,
+      state: 'floating',
+      clumpSize: 1,
+      phase: Math.random() * Math.PI * 2,
+      sinkDelay: 0.3 + (1 - sizeNorm) * 1.4 + Math.random() * 0.5,
+      sinkSpeed: 0.05 + sizeNorm * 0.1,
+      ...base,
+    };
+  }
 
+  for (let i = 0; i < totalParticles; i++) {
     if (driftPattern.id === 'swirl') {
       const orbitAngle = (Math.PI * 2 * i) / totalParticles + (Math.random() - 0.5) * 0.3;
       const orbitRx = 0.08 + Math.random() * 0.24;
@@ -91,59 +113,49 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
       const orbitSpeed = (0.28 + Math.random() * 0.22) * swirlDir;
       const cx = 0.42;
       const cy = 0.4;
-      particles.push({
-        x: Math.max(0.08, Math.min(0.76, cx + Math.cos(orbitAngle) * orbitRx)),
-        y: Math.max(0.12, Math.min(0.68, cy + Math.sin(orbitAngle) * orbitRy)),
-        vx: 0,
-        vy: 0,
-        radius: sizeTier,
-        state: 'floating',
-        clumpSize: 1,
-        phase,
-        orbitAngle,
-        orbitRx,
-        orbitRy,
-        orbitSpeed,
-      });
+      particles.push(
+        makeParticle({
+          x: Math.max(0.08, Math.min(0.76, cx + Math.cos(orbitAngle) * orbitRx)),
+          y: Math.max(0.12, Math.min(0.68, cy + Math.sin(orbitAngle) * orbitRy)),
+          orbitAngle,
+          orbitRx,
+          orbitRy,
+          orbitSpeed,
+        })
+      );
     } else if (driftPattern.id === 'clusters') {
       const center = i % 2 === 0 ? cluster1 : cluster2;
       const angle = Math.random() * Math.PI * 2;
       const dist = Math.random() * 0.13;
-      particles.push({
-        x: Math.max(0.08, Math.min(0.76, center.x + Math.cos(angle) * dist)),
-        y: Math.max(0.12, Math.min(0.68, center.y + Math.sin(angle) * dist)),
-        vx: (Math.random() - 0.5) * 0.06,
-        vy: (Math.random() - 0.5) * 0.04,
-        radius: sizeTier,
-        state: 'floating',
-        clumpSize: 1,
-        phase,
-      });
+      particles.push(
+        makeParticle({
+          x: Math.max(0.08, Math.min(0.76, center.x + Math.cos(angle) * dist)),
+          y: Math.max(0.12, Math.min(0.68, center.y + Math.sin(angle) * dist)),
+          vx: (Math.random() - 0.5) * 0.06,
+          vy: (Math.random() - 0.5) * 0.04,
+        })
+      );
     } else if (driftPattern.id === 'wave') {
       const cols = Math.ceil(totalParticles / 3);
       const col = i % cols;
       const row = Math.floor(i / cols);
-      particles.push({
-        x: Math.max(0.08, Math.min(0.75, 0.1 + (col / Math.max(1, cols - 1)) * 0.62 + (Math.random() - 0.5) * 0.06)),
-        y: Math.max(0.12, Math.min(0.66, 0.18 + row * 0.2 + (Math.random() - 0.5) * 0.06)),
-        vx: (0.025 + Math.random() * 0.03) * (row % 2 === 0 ? 1 : -1),
-        vy: (Math.random() - 0.5) * 0.02,
-        radius: sizeTier,
-        state: 'floating',
-        clumpSize: 1,
-        phase,
-      });
+      particles.push(
+        makeParticle({
+          x: Math.max(0.08, Math.min(0.75, 0.1 + (col / Math.max(1, cols - 1)) * 0.62 + (Math.random() - 0.5) * 0.06)),
+          y: Math.max(0.12, Math.min(0.66, 0.18 + row * 0.2 + (Math.random() - 0.5) * 0.06)),
+          vx: (0.025 + Math.random() * 0.03) * (row % 2 === 0 ? 1 : -1),
+          vy: (Math.random() - 0.5) * 0.02,
+        })
+      );
     } else {
-      particles.push({
-        x: 0.09 + Math.random() * 0.67,
-        y: 0.12 + Math.random() * 0.56,
-        vx: (Math.random() - 0.5) * 0.11,
-        vy: (Math.random() - 0.5) * 0.075,
-        radius: sizeTier,
-        state: 'floating',
-        clumpSize: 1,
-        phase,
-      });
+      particles.push(
+        makeParticle({
+          x: 0.09 + Math.random() * 0.67,
+          y: 0.12 + Math.random() * 0.56,
+          vx: (Math.random() - 0.5) * 0.11,
+          vy: (Math.random() - 0.5) * 0.075,
+        })
+      );
     }
   }
 
@@ -164,20 +176,20 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
   function updateInstruction(): void {
     if (!instructionEl) return;
     const pct = Math.round((settledCount / totalParticles) * 100);
-    if (!coagulantAdded) {
+    if (!poolCalmed) {
       instructionEl.innerHTML = `<span>ステップ1：<strong>「${r('池', 'いけ')}をしずかにする」</strong>をおして、できたフロックがしずみやすいようにしよう！</span><span>きれい${r('度', 'ど')}：0%</span>`;
     } else if (settledCount < totalParticles) {
-      instructionEl.innerHTML = `<span>ステップ2：うかんでいる<strong>フロック</strong>をタップして${r('底', 'そこ')}にしずめ、${r('上', 'うえ')}のきれいな${r('水', 'みず')}をのこそう！</span><span>きれい${r('度', 'ど')}：<strong>${pct}%</strong></span>`;
+      const stirNote = disturb > 0.25 ? ` <span style="color:#e65100;">（ゆれているよ…しずかに まってみよう）</span>` : '';
+      instructionEl.innerHTML = `<span>ステップ2：フロックが<strong>ゆっくり</strong>しずんでいるよ。${r('大', 'おお')}きなフロックほど はやいよ。しずかに見まもろう！${stirNote}</span><span>きれい${r('度', 'ど')}：<strong>${pct}%</strong></span>`;
     } else {
       instructionEl.innerHTML = `<span>やったね！ フロックが${r('底', 'そこ')}にしずんで、${r('上', 'うえ')}のほうにきれいな${r('水', 'みず')}がのこったよ！</span><span>きれい${r('度', 'ど')}：<strong>100%</strong></span>`;
     }
-    if (coagBtn) coagBtn.style.display = coagulantAdded ? 'none' : 'inline-flex';
-    if (settleWaveBtn) settleWaveBtn.style.display = coagulantAdded && !completed ? 'inline-flex' : 'none';
+    if (calmBtn) calmBtn.style.display = poolCalmed ? 'none' : 'inline-flex';
   }
 
-  function addCoagulant(): void {
-    if (coagulantAdded) return;
-    coagulantAdded = true;
+  function calmPool(): void {
+    if (poolCalmed) return;
+    poolCalmed = true;
     sound.playWaterSplash(0.85);
     sound.playPokoPoko(3, 0.42);
     sound.updateAmbienceParams(0.65, 2.2);
@@ -190,66 +202,25 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
         alpha: 1,
       });
     }
-    callbacks.showToast(`${r('池', 'いけ')}がしずかになったよ！ うかんでいるフロックをタップして${r('底', 'そこ')}にしずめよう！`, true);
+    callbacks.showToast(`${r('池', 'いけ')}がしずかになったよ！ フロックがゆっくりしずんでいくよ。しずかに見まもろう！`, true);
     updateInstruction();
-  }
-
-  function sinkNearby(px: number, py: number, radiusPx: number): number {
-    const pool = getPoolRect();
-    let hit = 0;
-    for (const p of particles) {
-      if (p.state !== 'floating') continue;
-      const sx = pool.x + p.x * pool.w;
-      const sy = pool.y + p.y * pool.h;
-      const dist = Math.hypot(sx - px, sy - py);
-      if (dist <= radiusPx) {
-        p.state = 'sinking';
-        p.clumpSize = 1.45;
-        p.vx *= 0.2;
-        p.vy = 0.24 + Math.random() * 0.14;
-        hit++;
-      }
-    }
-    return hit;
-  }
-
-  function triggerSettleAssist(): void {
-    if (!coagulantAdded || completed) return;
-    const pool = getPoolRect();
-    let count = 0;
-    for (const p of particles) {
-      if (p.state === 'floating' && count < 4) {
-        p.state = 'sinking';
-        p.clumpSize = 1.4;
-        p.vx = 0;
-        p.vy = 0.26;
-        ripples.push({
-          x: pool.x + p.x * pool.w,
-          y: pool.y + p.y * pool.h,
-          r: 8,
-          alpha: 0.9,
-        });
-        count++;
-      }
-    }
-    if (count > 0) {
-      sound.playPokoPoko(3, 0.55);
-    }
   }
 
   function handlePointerDown(ev: PointerEvent): void {
     if (!canvas || completed) return;
     const { x, y } = getCanvasPointerPos(canvas, ev);
-    if (!coagulantAdded) {
-      addCoagulant();
+    if (!poolCalmed) {
+      calmPool();
       return;
     }
-    const hits = sinkNearby(x, y, 68);
+    // Tapping only stirs the water — it never sinks a floc.
+    // Stirred water makes flocs sink a little more slowly.
     ripples.push({ x, y, r: 10, alpha: 1 });
-    if (hits > 0) {
-      sound.playWaterSplash(0.75);
-    } else {
-      sound.playBubble(0.92, 0.13);
+    disturb = Math.min(1, disturb + 0.3);
+    sound.playBubble(0.92, 0.13);
+    if (time - lastDisturbToastAt > 5 && settledCount < totalParticles) {
+      lastDisturbToastAt = time;
+      callbacks.showToast(`ゆらすとしずみにくくなるよ。しずかに見まもってみよう！`);
     }
   }
 
@@ -327,21 +298,11 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
       drawSpriteFitted(c, shizukuImg, sx, sy + Math.sin(time * 2.6) * 6, sz, sz);
     }
 
-    // Draw mud particles
+    // Draw mud particles (flocs)
     for (const p of particles) {
       const px = pool.x + p.x * pool.w;
       const py = pool.y + p.y * pool.h;
       const rad = p.radius * p.clumpSize;
-
-      if (p.state === 'floating' && coagulantAdded) {
-        // Soft pulsing ring inviting tap
-        const pulse = 0.55 + 0.45 * Math.sin(time * 5 + p.phase);
-        c.beginPath();
-        c.arc(px, py, rad + 6, 0, Math.PI * 2);
-        c.strokeStyle = `rgba(255, 235, 59, ${pulse})`;
-        c.lineWidth = 3;
-        c.stroke();
-      }
 
       c.beginPath();
       c.arc(px, py, rad, 0, Math.PI * 2);
@@ -375,7 +336,7 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
     // Top calming weir badge
     const nozzleX = pool.x + pool.w * 0.5;
     drawRoundedRect(c, nozzleX - 96, 8, 192, 40, 12);
-    c.fillStyle = coagulantAdded ? '#43a047' : '#ff9800';
+    c.fillStyle = poolCalmed ? '#43a047' : '#ff9800';
     c.fill();
     c.strokeStyle = '#ffffff';
     c.lineWidth = 3;
@@ -384,7 +345,7 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
     c.font = 'bold 14px sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(coagulantAdded ? 'しずかに しずめているよ！' : 'いけを しずかにしよう', nozzleX, 28);
+    c.fillText(poolCalmed ? 'しずかに しずめているよ！' : 'いけを しずかにしよう', nozzleX, 28);
 
     if (celebrating) {
       celebration.drawShizukuCelebrating(c, shizukuBrighter, sx, sy, sz, sz);
@@ -413,8 +374,7 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
             <canvas class="stage-canvas"></canvas>
           </div>
           <div class="stage-controls-bar">
-            <button class="btn btn-gold" data-coag-btn>① ${r('池', 'いけ')}をしずかにする</button>
-            <button class="btn btn-primary" data-wave-btn style="display:none;">ゆっくりしずめる（おたすけ）</button>
+            <button class="btn btn-gold" data-calm-btn>① ${r('池', 'いけ')}をしずかにする</button>
           </div>
         </div>
       `;
@@ -423,8 +383,7 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
       wrapEl = container.querySelector('[data-canvas-wrap]');
       canvas = container.querySelector('canvas');
       ctx = canvas ? canvas.getContext('2d') : null;
-      coagBtn = container.querySelector('[data-coag-btn]');
-      settleWaveBtn = container.querySelector('[data-wave-btn]');
+      calmBtn = container.querySelector('[data-calm-btn]');
 
       container.querySelector('[data-restart-stage]')?.addEventListener('click', () => {
         sound.playPlop();
@@ -434,8 +393,7 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
         sound.playPlop();
         callbacks.onBackToMap();
       });
-      coagBtn?.addEventListener('click', addCoagulant);
-      settleWaveBtn?.addEventListener('click', triggerSettleAssist);
+      calmBtn?.addEventListener('click', calmPool);
 
       if (canvas && wrapEl) {
         const res = resizeCanvasToContainer(canvas, wrapEl);
@@ -459,13 +417,29 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
 
     update(dt: number) {
       time += dt;
+      disturb = Math.max(0, disturb - dt * 0.12);
       let newSettled = 0;
 
       let settledThisFrame = 0;
+      // Disturbed water slows sinking (never speeds it up, never blocks it).
+      const sinkMult = 1 - 0.55 * disturb;
       for (const p of particles) {
         if (p.state === 'floating') {
+          if (poolCalmed) {
+            // The pool is calm now: drift fades away and gravity takes over.
+            // Bigger flocs start sinking sooner and fall faster.
+            p.sinkDelay -= dt;
+            p.vx *= Math.max(0, 1 - dt * 1.6);
+            p.vy *= Math.max(0, 1 - dt * 1.6);
+            if (p.sinkDelay <= 0) {
+              p.state = 'sinking';
+              p.clumpSize = 1.45;
+              p.vx = 0;
+              p.vy = p.sinkSpeed;
+            }
+          }
           if (driftPattern.id === 'swirl' && p.orbitAngle !== undefined && p.orbitRx && p.orbitRy && p.orbitSpeed) {
-            p.orbitAngle += p.orbitSpeed * dt;
+            p.orbitAngle += p.orbitSpeed * dt * (poolCalmed ? 0.25 : 1);
             p.x = Math.max(0.07, Math.min(0.77, 0.42 + Math.cos(p.orbitAngle) * p.orbitRx));
             p.y = Math.max(0.11, Math.min(0.69, 0.4 + Math.sin(p.orbitAngle) * p.orbitRy));
           } else if (driftPattern.id === 'wave') {
@@ -483,8 +457,8 @@ export function createStage6Sedimentation(callbacks: StageCallbacks): StageContr
             if (p.y < 0.1 || p.y > 0.7) p.vy *= -1;
           }
         } else if (p.state === 'sinking') {
-          p.y += p.vy * dt;
-          p.vy += 0.25 * dt;
+          p.y += p.vy * sinkMult * dt;
+          p.vy += 0.02 * dt;
           if (p.y >= 0.88) {
             p.y = 0.88 + Math.random() * 0.04;
             p.state = 'settled';

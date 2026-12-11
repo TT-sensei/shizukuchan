@@ -1,5 +1,5 @@
 import { sound } from './audio';
-import { getMapDialogueHtml, getShizukuSprite, r, STAGE_ORDER, STAGES } from './ruby';
+import { getMapDialogueHtml, getNaviForStage, getShizukuSprite, r, STAGE_ORDER, STAGES } from './ruby';
 import { drawRoundedRect, resizeCanvasToContainer } from './stages/canvasUtils';
 import type { GameProgress, StageId } from './types';
 
@@ -208,13 +208,17 @@ export class MapView {
           <div class="title-badge">${r('小学', 'しょうがく')}4${r('年生', 'ねんせい')} ${r('社会科', 'しゃかいか')}・9つの${r('工程', 'こうてい')}</div>
           <h1 class="title-main">${r('浄水場', 'じょうすいじょう')}たんけん</h1>
           <p class="title-sub">～しずくちゃんをすくえ！～</p>
+          <p class="title-lead">${r('浄水場', 'じょうすいじょう')}のしくみを、9つの${r('工程', 'こうてい')}で${r('探検', 'たんけん')}しよう！</p>
+          <img class="title-group" src="assets/navi/group-start-dash.webp" alt="6人のナビたちが前へ駆け出す集合絵">
           <div class="title-hero-row">
             <img class="title-shizuku" src="${getShizukuSprite(0)}" alt="しずくちゃん">
             <div class="title-quote">
               「${r('川', 'かわ')}の${r('水', 'みず')}（${r('原水', 'げんすい')}）から 9つの${r('工程', 'こうてい')}をとおって、きれいな${r('水道水', 'すいどうすい')}になるよ！」
             </div>
           </div>
+          <div class="title-group-line">6人のナビといっしょに、たんけんしよう！</div>
           <button class="btn btn-primary" data-start-btn>たんけんを はじめる！</button>
+          <div class="title-note">※これは${r('浄水場', 'じょうすいじょう')}の一例です。${r('浄水場', 'じょうすいじょう')}によって${r('設備', 'せつび')}や${r('順番', 'じゅんばん')}がちがうことがあります。</div>
         </div>
       </div>
       `
@@ -236,6 +240,8 @@ export class MapView {
         </div>
       `;
 
+    // マップの案内は「次の工程の担当ナビ」。全部クリア済みなら⑨の担当（そら）。
+    const dockNavi = getNaviForStage(nextStageId ?? 9);
     const dockHtml = showTitleOverlay
       ? ''
       : `
@@ -249,12 +255,16 @@ export class MapView {
               <button class="btn btn-green" data-open-quiz><span class="quiz-q-badge">?</span> クイズコーナー ${quizBestBadge}</button>
             </div>
           </div>
+          <div class="navi-chip">
+            <img src="${dockNavi.file}" alt="${dockNavi.name}">
+            <span>${dockNavi.name}：つぎは なにする？</span>
+          </div>
         </div>
       `;
 
     parent.innerHTML = `
       <div class="map-container map-slide-root" data-map-wrap>
-        <img class="map-bg map-bg-pano" src="assets/backgrounds/plant_map.png" alt="浄水場マップ">
+        <img class="map-bg map-bg-pano" src="assets/backgrounds/plant_map.webp" alt="浄水場マップ">
         <div class="map-slide-viewport" data-slide-viewport>
           <canvas class="map-fx-canvas"></canvas>
           <div class="map-slide-inner" data-track-inner style="width:${TRACK_WIDTH}px;">
@@ -364,7 +374,8 @@ export class MapView {
       e.stopPropagation();
       triggerStart();
     });
-    parent.querySelector('[data-title-overlay]')?.addEventListener('click', triggerStart);
+    // タイトル画面の開始はボタンだけにする（オーバーレイ全体のクリックでは
+    // 開始しない。子どもの誤タップ防止）。
 
     parent.querySelector('[data-open-goal]')?.addEventListener('click', () => {
       sound.playGoalFanfare();

@@ -9,6 +9,8 @@ export interface StageRecord {
 
 export interface QuizRecord {
   plays: number;
+  // ノーミス正解数（ヒントも まちがいも なしで正解した問題数）。
+  // 旧セーブの値も同じフィールド名のままノーミス基準として引き継ぐ。
   bestFirstTry: number;
   totalQuestions: number;
 }
@@ -54,6 +56,7 @@ export interface GameHandle {
   resume(): void;
   openStage(stageId: StageId): void;
   openQuiz(): void;
+  quizCorrectIndex(): number | null;
   completeCurrentStage(): void;
   goToGoal(): void;
 }
